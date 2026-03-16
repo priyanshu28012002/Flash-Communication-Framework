@@ -113,3 +113,15 @@ Flash is engineered with the following principles:
 Flash is designed for systems where **latency, determinism, and safety matter more than convenience broadcasting**. It provides developers with explicit control over communication paths, priorities, and permissions.
 
 ---
+
+
+/topics
+
+/string a
+/double b
+/int c
+
+share Globaly in the system
+share bw the specific process
+share on the network globally 
+share bw the specific process on the network
