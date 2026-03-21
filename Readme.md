@@ -115,13 +115,7 @@ Flash is designed for systems where **latency, determinism, and safety matter mo
 ---
 
 
-/topics
 
-/string a
-/double b
-/int c
 
-share Globaly in the system
-share bw the specific process
-share on the network globally 
-share bw the specific process on the network
+// onr publisher and many type of sub like tcp udp ipc
+// 
