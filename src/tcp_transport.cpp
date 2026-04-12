@@ -1,228 +1,222 @@
-#include "flash/tcp_transport.hpp"
-
-#include <cassert>
-#include <cstring>
-#include <stdexcept>
-#include <chrono>
-
-#include <netdb.h>
-#include <netinet/tcp.h>
+#include "tcp_transport.hpp"
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <cstring>
+#include <cerrno>
+#include <stdexcept>
 
-namespace flash {
+namespace commframe {
 
-// ─── Serialise ───────────────────────────────────────────────────────────────
-std::vector<uint8_t> serialise(const Message& msg) {
-    WireHeader hdr{};
-    hdr.priority  = static_cast<uint8_t>(msg.priority);
-    hdr.topic_len = static_cast<uint16_t>(msg.topic.size());
-    hdr.timestamp_ns = msg.timestamp.count();
-    hdr.seq       = msg.seq;
+TcpTransport::TcpTransport(TcpConfig cfg)
+    : cfg_(std::move(cfg)) {}
 
-    std::string payload;
-    if (std::holds_alternative<std::string>(msg.value)) {
-        hdr.value_type = static_cast<uint8_t>(TopicValueType::String);
-        payload = std::get<std::string>(msg.value);
-    } else if (std::holds_alternative<double>(msg.value)) {
-        hdr.value_type = static_cast<uint8_t>(TopicValueType::Double);
-        double v = std::get<double>(msg.value);
-        payload.resize(sizeof(double));
-        std::memcpy(payload.data(), &v, sizeof(double));
-    } else {
-        hdr.value_type = static_cast<uint8_t>(TopicValueType::Int);
-        int64_t v = std::get<int64_t>(msg.value);
-        payload.resize(sizeof(int64_t));
-        std::memcpy(payload.data(), &v, sizeof(int64_t));
-    }
+TcpTransport::~TcpTransport() { close(); }
 
-    hdr.payload_len = static_cast<uint32_t>(payload.size());
-
-    std::vector<uint8_t> buf;
-    buf.resize(sizeof(WireHeader) + msg.topic.size() + payload.size());
-
-    std::memcpy(buf.data(), &hdr, sizeof(WireHeader));
-    std::memcpy(buf.data() + sizeof(WireHeader), msg.topic.data(), msg.topic.size());
-    std::memcpy(buf.data() + sizeof(WireHeader) + msg.topic.size(),
-                payload.data(), payload.size());
-    return buf;
-}
-
-// ─── Deserialise ─────────────────────────────────────────────────────────────
-bool deserialise(const uint8_t* buf, std::size_t len, Message& out) {
-    if (len < sizeof(WireHeader)) return false;
-
-    WireHeader hdr{};
-    std::memcpy(&hdr, buf, sizeof(WireHeader));
-
-    if (hdr.magic != 0x464C5348) return false;
-
-    const std::size_t expected = sizeof(WireHeader)
-                               + hdr.topic_len
-                               + hdr.payload_len;
-    if (len < expected) return false;
-
-    out.priority  = static_cast<Priority>(hdr.priority);
-    out.seq       = hdr.seq;
-    out.timestamp = std::chrono::nanoseconds{hdr.timestamp_ns};
-    out.topic.assign(reinterpret_cast<const char*>(buf + sizeof(WireHeader)),
-                     hdr.topic_len);
-
-    const uint8_t* p = buf + sizeof(WireHeader) + hdr.topic_len;
-
-    switch (static_cast<TopicValueType>(hdr.value_type)) {
-        case TopicValueType::String:
-            out.value = std::string(reinterpret_cast<const char*>(p), hdr.payload_len);
-            break;
-        case TopicValueType::Double: {
-            if (hdr.payload_len < sizeof(double)) return false;
-            double v{}; std::memcpy(&v, p, sizeof(double)); out.value = v; break;
-        }
-        case TopicValueType::Int: {
-            if (hdr.payload_len < sizeof(int64_t)) return false;
-            int64_t v{}; std::memcpy(&v, p, sizeof(int64_t)); out.value = v; break;
-        }
-        default: return false;
-    }
-    return true;
-}
-
-// ─── Recv helper: read exactly n bytes ───────────────────────────────────────
-static bool recv_exact(int fd, uint8_t* buf, std::size_t n) {
-    std::size_t total = 0;
-    while (total < n) {
-        ssize_t r = ::recv(fd, buf + total, n - total, MSG_WAITALL);
-        if (r <= 0) return false;
-        total += static_cast<std::size_t>(r);
-    }
-    return true;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  TcpServer
-// ─────────────────────────────────────────────────────────────────────────────
-
-TcpServer::TcpServer(uint16_t port) : port_(port) {}
-
-TcpServer::~TcpServer() noexcept { stop(); }
-
-void TcpServer::set_callback(MessageCallback cb) {
-    std::lock_guard<std::mutex> lk(callback_mutex_);
-    callback_ = std::move(cb);
-}
-
-void TcpServer::start() {
-    listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd_ < 0) throw std::runtime_error("socket() failed");
-
+// ─────────────────────────────────────────────
+void TcpTransport::configure_socket(int fd) {
     int opt = 1;
-    ::setsockopt(listen_fd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    sockaddr_in addr{};
-    addr.sin_family      = AF_INET;
-    addr.sin_port        = htons(port_);
-    addr.sin_addr.s_addr = INADDR_ANY;
-
-    if (::bind(listen_fd_,
-               reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0)
-        throw std::runtime_error("bind() failed");
-
-    if (::listen(listen_fd_, 16) < 0)
-        throw std::runtime_error("listen() failed");
-
-    running_ = true;
-    accept_thread_ = std::thread(&TcpServer::accept_loop, this);
+    if (cfg_.nodelay)
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
+    if (cfg_.keepalive)
+        setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &opt, sizeof(opt));
+    // Non-blocking
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 
-void TcpServer::stop() noexcept {
-    running_ = false;
-    if (listen_fd_ >= 0) { ::close(listen_fd_); listen_fd_ = -1; }
-    if (accept_thread_.joinable()) accept_thread_.join();
-    std::lock_guard<std::mutex> lk(threads_mutex_);
-    for (auto& t : client_threads_)
-        if (t.joinable()) t.detach();
-}
+// ─────────────────────────────────────────────
+Error TcpTransport::open() {
+    if (open_) return Error::OK;
 
-void TcpServer::accept_loop() {
-    while (running_) {
-        sockaddr_in peer{};
-        socklen_t   plen = sizeof(peer);
-        int cfd = ::accept(listen_fd_,
-                           reinterpret_cast<sockaddr*>(&peer), &plen);
-        if (cfd < 0) { if (running_) continue; else break; }
+    if (cfg_.is_server) {
+        server_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (server_fd_ < 0) return Error::IO_ERROR;
 
-        std::lock_guard<std::mutex> lk(threads_mutex_);
-        client_threads_.emplace_back(&TcpServer::client_loop, this, cfd);
-    }
-}
+        int reuse = 1;
+        setsockopt(server_fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
-void TcpServer::client_loop(int cfd) {
-    std::vector<uint8_t> hdr_buf(sizeof(WireHeader));
+        sockaddr_in addr{};
+        addr.sin_family      = AF_INET;
+        addr.sin_port        = htons(cfg_.port);
+        addr.sin_addr.s_addr = INADDR_ANY;
 
-    while (running_) {
-        if (!recv_exact(cfd, hdr_buf.data(), sizeof(WireHeader))) break;
+        if (::bind(server_fd_, (sockaddr*)&addr, sizeof(addr)) < 0) {
+            ::close(server_fd_); server_fd_ = -1;
+            return Error::IO_ERROR;
+        }
+        if (::listen(server_fd_, cfg_.backlog) < 0) {
+            ::close(server_fd_); server_fd_ = -1;
+            return Error::IO_ERROR;
+        }
+        configure_socket(server_fd_);
+    } else {
+        // Client mode
+        client_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (client_fd_ < 0) return Error::IO_ERROR;
+        configure_socket(client_fd_);
 
-        WireHeader hdr{};
-        std::memcpy(&hdr, hdr_buf.data(), sizeof(WireHeader));
-        if (hdr.magic != 0x464C5348) break;
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port   = htons(cfg_.port);
+        inet_pton(AF_INET, cfg_.host.c_str(), &addr.sin_addr);
 
-        std::size_t body = hdr.topic_len + hdr.payload_len;
-        std::vector<uint8_t> full_buf(sizeof(WireHeader) + body);
-        std::memcpy(full_buf.data(), hdr_buf.data(), sizeof(WireHeader));
-
-        if (!recv_exact(cfd, full_buf.data() + sizeof(WireHeader), body)) break;
-
-        Message msg;
-        if (deserialise(full_buf.data(), full_buf.size(), msg)) {
-            std::lock_guard<std::mutex> lk(callback_mutex_);
-            if (callback_) callback_(msg);
+        // Non-blocking connect with timeout
+        int r = ::connect(client_fd_, (sockaddr*)&addr, sizeof(addr));
+        if (r < 0 && errno != EINPROGRESS) {
+            ::close(client_fd_); client_fd_ = -1;
+            return Error::NOT_CONNECTED;
+        }
+        if (errno == EINPROGRESS) {
+            pollfd pfd{ client_fd_, POLLOUT, 0 };
+            int ms = (int)cfg_.opts.connect_timeout.count();
+            int rc = ::poll(&pfd, 1, ms);
+            if (rc <= 0) {
+                ::close(client_fd_); client_fd_ = -1;
+                return Error::TIMEOUT;
+            }
+            int err = 0; socklen_t el = sizeof(err);
+            getsockopt(client_fd_, SOL_SOCKET, SO_ERROR, &err, &el);
+            if (err) {
+                ::close(client_fd_); client_fd_ = -1;
+                return Error::NOT_CONNECTED;
+            }
         }
     }
-    ::close(cfd);
+
+    open_ = true;
+    return Error::OK;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  TcpClient
-// ─────────────────────────────────────────────────────────────────────────────
-
-TcpClient::TcpClient(std::string host, uint16_t port)
-    : host_(std::move(host)), port_(port) {}
-
-TcpClient::~TcpClient() noexcept { disconnect(); }
-
-bool TcpClient::connect() {
-    sock_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (sock_fd_ < 0) return false;
-
-    // Disable Nagle for low latency
-    int flag = 1;
-    ::setsockopt(sock_fd_, IPPROTO_TCP, TCP_NODELAY, &flag, sizeof(flag));
-
-    addrinfo hints{};
-    hints.ai_family   = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-
-    addrinfo* res = nullptr;
-    std::string port_str = std::to_string(port_);
-    if (::getaddrinfo(host_.c_str(), port_str.c_str(), &hints, &res) != 0)
-        return false;
-
-    bool ok = (::connect(sock_fd_, res->ai_addr, res->ai_addrlen) == 0);
-    ::freeaddrinfo(res);
-
-    if (ok) connected_ = true;
-    return ok;
+Error TcpTransport::close() {
+    if (!open_) return Error::OK;
+    open_ = false;
+    {
+        std::lock_guard<std::mutex> lk(peers_mtx_);
+        for (int fd : peer_fds_) ::close(fd);
+        peer_fds_.clear();
+    }
+    if (server_fd_ >= 0) { ::close(server_fd_); server_fd_ = -1; }
+    if (client_fd_ >= 0) { ::close(client_fd_); client_fd_ = -1; }
+    return Error::OK;
 }
 
-void TcpClient::disconnect() noexcept {
-    connected_ = false;
-    if (sock_fd_ >= 0) { ::close(sock_fd_); sock_fd_ = -1; }
+bool TcpTransport::is_open() const { return open_; }
+
+// ─────────────────────────────────────────────
+Error TcpTransport::send_raw(int fd, const Bytes& data) {
+    size_t total = 0;
+    while (total < data.size()) {
+        ssize_t n = ::send(fd, data.data() + total,
+                           data.size() - total, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                pollfd pf{ fd, POLLOUT, 0 };
+                ::poll(&pf, 1, 100);
+                continue;
+            }
+            return Error::IO_ERROR;
+        }
+        total += n;
+    }
+    return Error::OK;
 }
 
-bool TcpClient::send(const Message& msg) {
-    if (!connected_) return false;
-    auto buf = serialise(msg);
-    ssize_t sent = ::send(sock_fd_, buf.data(), buf.size(), MSG_NOSIGNAL);
-    return sent == static_cast<ssize_t>(buf.size());
+Error TcpTransport::send(const Message& msg) {
+    if (!open_) return Error::NOT_CONNECTED;
+    Bytes raw = msg.serialize();
+    if (cfg_.is_server) {
+        std::lock_guard<std::mutex> lk(peers_mtx_);
+        for (int fd : peer_fds_) send_raw(fd, raw);
+    } else {
+        return send_raw(client_fd_, raw);
+    }
+    return Error::OK;
 }
 
-} // namespace flash
+Error TcpTransport::send_to(int client_fd, const Message& msg) {
+    return send_raw(client_fd, msg.serialize());
+}
+
+// ─────────────────────────────────────────────
+Error TcpTransport::recv_message(int fd, Message& out) {
+    // Read header first
+    uint8_t hbuf[sizeof(MessageHeader)];
+    size_t got = 0;
+    while (got < sizeof(hbuf)) {
+        ssize_t n = ::recv(fd, hbuf + got, sizeof(hbuf) - got, 0);
+        if (n <= 0) return Error::IO_ERROR;
+        got += n;
+    }
+    MessageHeader hdr;
+    std::memcpy(&hdr, hbuf, sizeof(hdr));
+    if (hdr.magic != MESSAGE_MAGIC) return Error::IO_ERROR;
+
+    Bytes payload(hdr.payload_len);
+    got = 0;
+    while (got < hdr.payload_len) {
+        ssize_t n = ::recv(fd, payload.data() + got,
+                           hdr.payload_len - got, 0);
+        if (n <= 0) return Error::IO_ERROR;
+        got += n;
+    }
+    out.header  = hdr;
+    out.payload = std::move(payload);
+    return Error::OK;
+}
+
+// ─────────────────────────────────────────────
+Error TcpTransport::accept_one_client() {
+    sockaddr_in ca{}; socklen_t cl = sizeof(ca);
+    int cfd = ::accept(server_fd_, (sockaddr*)&ca, &cl);
+    if (cfd < 0) return Error::IO_ERROR;
+    configure_socket(cfd);
+    std::lock_guard<std::mutex> lk(peers_mtx_);
+    peer_fds_.push_back(cfd);
+    return Error::OK;
+}
+
+Error TcpTransport::poll(MessageCallback cb, int timeout_ms) {
+    if (!open_) return Error::NOT_CONNECTED;
+
+    std::vector<pollfd> pfds;
+
+    if (cfg_.is_server) {
+        pfds.push_back({ server_fd_, POLLIN, 0 });
+        std::lock_guard<std::mutex> lk(peers_mtx_);
+        for (int fd : peer_fds_)
+            pfds.push_back({ fd, POLLIN, 0 });
+    } else {
+        pfds.push_back({ client_fd_, POLLIN, 0 });
+    }
+
+    int rc = ::poll(pfds.data(), pfds.size(), timeout_ms);
+    if (rc <= 0) return Error::OK;
+
+    for (auto& pf : pfds) {
+        if (!(pf.revents & POLLIN)) continue;
+        if (cfg_.is_server && pf.fd == server_fd_) {
+            accept_one_client();
+        } else {
+            Message m;
+            if (recv_message(pf.fd, m) == Error::OK) {
+                if (cb) cb(m);
+            } else {
+                // Remove dead peer
+                std::lock_guard<std::mutex> lk(peers_mtx_);
+                auto it = std::find(peer_fds_.begin(), peer_fds_.end(), pf.fd);
+                if (it != peer_fds_.end()) {
+                    ::close(*it);
+                    peer_fds_.erase(it);
+                }
+            }
+        }
+    }
+    return Error::OK;
+}
+
+} // namespace commframe

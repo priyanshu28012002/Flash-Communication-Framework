@@ -1,28 +1,105 @@
 cmake_minimum_required(VERSION 3.16)
-project(flash VERSION 2.0.0 LANGUAGES CXX)
+project(commframe VERSION 1.0.0 LANGUAGES CXX)
 
+# ─────────────────────────────────────────────
+#  Global settings
+# ─────────────────────────────────────────────
 set(CMAKE_CXX_STANDARD          17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS        OFF)
 
+# Build type default
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
-# add_library(flash STATIC
-#     src/mmap_channel.cpp
-# )
+option(COMMFRAME_BUILD_EXAMPLES "Build example programs" ON)
+option(COMMFRAME_BUILD_TESTS    "Build unit tests"       OFF)
 
-install(DIRECTORY include/
-    DESTINATION include
+# ─────────────────────────────────────────────
+#  Library sources
+# ─────────────────────────────────────────────
+set(COMMFRAME_SOURCES
+    src/mmap_transport.cpp
+    src/tcp_transport.cpp
+    src/udp_transport.cpp
+    src/serial_transport.cpp
+    src/broker.cpp
+    src/node.cpp
 )
 
+add_library(commframe STATIC ${COMMFRAME_SOURCES})
 
-# target_include_directories(flash
-#     PUBLIC
-#         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-#         $<INSTALL_INTERFACE:include>
-# )
+target_include_directories(commframe
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+)
+
+target_compile_options(commframe PRIVATE
+    -Wall -Wextra -Wpedantic
+    $<$<CONFIG:Release>:-O2>
+    $<$<CONFIG:Debug>:-g -O0 -fsanitize=address,undefined>
+)
+
+# pthreads
+find_package(Threads REQUIRED)
+target_link_libraries(commframe PUBLIC Threads::Threads rt)
+
+# ─────────────────────────────────────────────
+#  Examples
+# ─────────────────────────────────────────────
+if(COMMFRAME_BUILD_EXAMPLES)
+    # IPC (mmap) example — two processes, run separately
+    add_executable(example_mmap_writer  examples/src/mmap_writer.cpp)
+    add_executable(example_mmap_reader  examples/src/mmap_reader.cpp)
+
+    # TCP server + client
+    add_executable(example_tcp_server   examples/src/tcp_server.cpp)
+    add_executable(example_tcp_client   examples/src/tcp_client.cpp)
+
+    # UDP broadcast
+    add_executable(example_udp_bcast    examples/src/udp_broadcast.cpp)
+
+    # Serial loopback (requires /dev/ttyUSB0 or socat virtual pair)
+    add_executable(example_serial       examples/src/serial_demo.cpp)
 
 
-# add_executable(flash_publisher  src/publisher.cpp)
-add_executable(demo src/publisher.cpp)
-# target_link_libraries(demo  PRIVATE flash)
-# target_link_libraries(flash_subscriber PRIVATE flash)
+    add_executable(lidar       examples/src/octoRobot/lidar.cpp)
+    add_executable(mcu       examples/src/octoRobot/mcu.cpp)
+
+
+
+
+    
+
+    foreach(tgt
+        example_mmap_writer 
+        example_mmap_reader
+        example_tcp_server
+        example_tcp_client
+        example_udp_bcast
+        example_serial
+        lidar
+        mcu
+    )
+        target_link_libraries(${tgt} PRIVATE commframe)
+    endforeach()
+endif()
+
+# ─────────────────────────────────────────────
+#  Install
+# ─────────────────────────────────────────────
+include(GNUInstallDirs)
+
+install(TARGETS commframe
+    EXPORT  commframeTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT commframeTargets
+    FILE      commframeTargets.cmake
+    NAMESPACE commframe::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/commframe
+)

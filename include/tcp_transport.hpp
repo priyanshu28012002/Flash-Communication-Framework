@@ -1,89 +1,65 @@
 #pragma once
 
+#include "transport.hpp"
 #include "types.hpp"
-
-#include <atomic>
-#include <functional>
-#include <memory>
 #include <string>
-#include <thread>
 #include <vector>
+#include <thread>
 #include <mutex>
-#include <map>
+#include <atomic>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
+namespace commframe {
 
-namespace flash {
-
-using MessageCallback = std::function<void(const Message&)>;
-
-// ─── Wire header (fixed 24 bytes) ─────────────────────────────────────────────
-struct alignas(4) WireHeader {
-    uint32_t magic       = 0x464C5348;  // 'FLSH'
-    uint8_t  priority    = 0;
-    uint8_t  value_type  = 0;
-    uint16_t topic_len   = 0;
-    uint32_t payload_len = 0;
-    uint64_t seq         = 0;
-    int64_t  timestamp_ns = 0;
+// ─────────────────────────────────────────────
+//  TcpConfig
+// ─────────────────────────────────────────────
+struct TcpConfig {
+    std::string  host         { "127.0.0.1" };
+    uint16_t     port         { 9000        };
+    bool         is_server    { false        };  ///< true = bind+listen, false = connect
+    int          backlog      { 8           };   ///< server accept queue
+    bool         nodelay      { true        };   ///< TCP_NODELAY
+    bool         keepalive    { true        };
+    ConnectOptions opts;
 };
 
-// ─── TCP server: listens for incoming peers ───────────────────────────────────
-class TcpServer {
+// ─────────────────────────────────────────────
+//  TcpTransport
+//
+//  Server mode: accepts multiple clients, delivers
+//               received messages to poll() callback.
+//               send() broadcasts to all clients.
+//
+//  Client mode: connects to one server.
+// ─────────────────────────────────────────────
+class TcpTransport : public ITransport {
 public:
-    explicit TcpServer(uint16_t port);
-    ~TcpServer() noexcept;
+    explicit TcpTransport(TcpConfig cfg);
+    ~TcpTransport() override;
 
-    TcpServer(const TcpServer&)            = delete;
-    TcpServer& operator=(const TcpServer&) = delete;
+    Error open()  override;
+    Error close() override;
+    Error send(const Message& msg) override;
+    Error poll(MessageCallback cb, int timeout_ms = 0) override;
+    bool  is_open()  const override;
+    const char* name()  const override { return "tcp"; }
+    TransportKind kind() const override { return TransportKind::TCP; }
 
-    void start();
-    void stop() noexcept;
-
-    void set_callback(MessageCallback cb);
+    /// Server-only: send to a specific connected client fd
+    Error send_to(int client_fd, const Message& msg);
 
 private:
-    void accept_loop();
-    void client_loop(int client_fd);
+    TcpConfig        cfg_;
+    int              server_fd_  { -1 };
+    int              client_fd_  { -1 };   ///< client-mode socket
+    std::vector<int> peer_fds_;             ///< server-mode accepted sockets
+    std::mutex       peers_mtx_;
+    std::atomic<bool> open_      { false };
 
-    uint16_t         port_;
-    int              listen_fd_  = -1;
-    std::atomic_bool running_    = false;
-    std::thread      accept_thread_;
-    std::vector<std::thread> client_threads_;
-    std::mutex       threads_mutex_;
-    MessageCallback  callback_;
-    std::mutex       callback_mutex_;
+    Error accept_one_client();
+    Error recv_message(int fd, Message& out);
+    Error send_raw(int fd, const Bytes& data);
+    void  configure_socket(int fd);
 };
 
-// ─── TCP client: connects to a remote host ───────────────────────────────────
-class TcpClient {
-public:
-    TcpClient(std::string host, uint16_t port);
-    ~TcpClient() noexcept;
-
-    TcpClient(const TcpClient&)            = delete;
-    TcpClient& operator=(const TcpClient&) = delete;
-
-    bool connect();
-    void disconnect() noexcept;
-    bool send(const Message& msg);
-
-    bool        is_connected() const noexcept { return connected_.load(); }
-    std::string remote()       const          { return host_ + ":" + std::to_string(port_); }
-
-private:
-    std::string      host_;
-    uint16_t         port_;
-    int              sock_fd_   = -1;
-    std::atomic_bool connected_ = false;
-};
-
-// ─── Serialise / deserialise helpers ─────────────────────────────────────────
-std::vector<uint8_t> serialise(const Message& msg);
-bool                 deserialise(const uint8_t* buf, std::size_t len, Message& out);
-
-} // namespace flash
+} // namespace commframe
