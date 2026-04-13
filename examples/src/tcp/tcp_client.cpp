@@ -1,4 +1,5 @@
 #include <commframe.hpp>
+#include <Types/joy.hpp>
 #include <iostream>
 #include <thread>
 #include <chrono>
