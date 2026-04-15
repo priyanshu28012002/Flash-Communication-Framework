@@ -51,13 +51,15 @@ namespace commframe
         /// Send msg on the transport matching msg.header.transport,
         /// or on ALL transports if transport == 0.
         Error publish(Message msg);
-
+        int transport_count();
         // ── Subscribe ─────────────────────────────────────────────────────
         /// Register a callback for messages on `topic`.
         /// Returns a subscription id — pass it to unsubscribe() to remove.
         /// Topic == 0 is a wildcard: receives every message on every topic.
         uint32_t subscribe(TopicId topic, MessageCallback cb);
         void unsubscribe(uint32_t sub_id);
+        void pollThreadEntry(std::shared_ptr<ITransport> t);
+
 
         // ── Status ────────────────────────────────────────────────────────
         bool is_running() const { return running_.load(); }
@@ -80,7 +82,8 @@ namespace commframe
 
         // ── Subscriber map  topic → [(sub_id, callback), …] ──────────────
         std::unordered_map<TopicId,
-        std::vector<std::pair<uint32_t, MessageCallback>>>subs_;
+                           std::vector<std::pair<uint32_t, MessageCallback>>>
+            subs_;
         std::mutex subs_mtx_;
         uint32_t next_sub_id_{1};
 

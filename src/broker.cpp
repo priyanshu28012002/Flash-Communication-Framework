@@ -5,13 +5,20 @@
 
 namespace commframe {
 
-Broker::Broker()  = default;
+Broker::Broker() {
+ std::cout<<"Broker Is Construced" <<std::endl;
+
+}
 Broker::~Broker() { stop(); }
 
+        int Broker::transport_count(){
+            return transports_.size();
+        }
 
 void Broker::add_transport(std::shared_ptr<ITransport> t) {
     std::lock_guard<std::mutex> lk(trans_mtx_);
     transports_.push_back(std::move(t));
+    std::cout<<"Add Transport to the Node "<<std::endl;
 }
 
 void Broker::remove_transport(TransportKind kind) {
@@ -20,6 +27,8 @@ void Broker::remove_transport(TransportKind kind) {
         std::remove_if(transports_.begin(), transports_.end(),
             [kind](const auto& t){ return t->kind() == kind; }),
         transports_.end());
+    std::cout<<"Remove Transport to the Node "<<std::endl;
+    
 }
 
 std::shared_ptr<ITransport> Broker::get_transport(TransportKind kind) const {
@@ -30,41 +39,74 @@ std::shared_ptr<ITransport> Broker::get_transport(TransportKind kind) const {
 }
 
 
-Error Broker::start() {
-    if (running_) return Error::OK;
+Error Broker::start()
+{
+    // Prevent double start
+    if (running_)
+        return Error::OK;
 
-    // Step 1 — open every transport (bind sockets, map SHM, open TTY …)
+    // ------------------------------------------------------------
+    // Step 1 — Open all transports
+    // Each transport initializes its own resource:
+    //  - TCP → bind/connect
+    //  - SHM → mmap
+    //  - SERIAL → open tty
+    // Abort immediately if any transport fails
+    // ------------------------------------------------------------
     {
         std::lock_guard<std::mutex> lk(trans_mtx_);
-        for (auto& t : transports_) {
+        for (auto& t : transports_)
+        {
             Error e = t->open();
-            if (e != Error::OK) return e;   // abort on first failure
+            if (e != Error::OK)
+                return e;
         }
     }
 
-    // Step 2 — mark as running BEFORE spawning threads so poll_loop_for()
-    //           sees running_ == true from the very first iteration
+    // ------------------------------------------------------------
+    // Step 2 — Mark system as running
+    // IMPORTANT:
+    // This must be set BEFORE starting threads,
+    // otherwise poll_loop_for() may exit immediately
+    // ------------------------------------------------------------
     running_ = true;
 
-    // Step 3 — one dedicated thread per transport
+    // ------------------------------------------------------------
+    // Step 3 — Spawn one thread per transport
     //
-    //   WHY one thread per transport?
-    //   If all transports shared one poll thread (old design), a slow TCP
-    //   recv() would stall MMAP and SERIAL.  With dedicated threads each
-    //   transport blocks only on its own I/O and wakes exactly when data
-    //   arrives, giving the lowest possible latency on every channel.
+    // Design rationale:
+    // Each transport gets a dedicated thread to avoid blocking:
+    //  - TCP blocking recv() does not affect SHM
+    //  - SERIAL delays do not stall TCP
+    //
+    // This improves latency and isolation between channels
+    // ------------------------------------------------------------
     {
         std::lock_guard<std::mutex> lk(trans_mtx_);
-        for (auto& t : transports_) {
-            // Capture t by value (shared_ptr copy) so the lambda owns a
-            // reference and the transport stays alive for the thread lifetime
-            poll_threads_.emplace_back([this, t]{
-                poll_loop_for(t);
-            });
+
+        for (auto& t : transports_)
+        {
+            // Create thread using member function instead of lambda
+            // Pass shared_ptr<Transport> safely to thread
+            poll_threads_.emplace_back(
+                &Broker::pollThreadEntry,  // function pointer
+                this,                      // object instance
+                t                          // transport (shared_ptr copy)
+            );
         }
     }
 
+    std::cout << "Node Started" << std::endl;
+
     return Error::OK;
+}
+
+void Broker::pollThreadEntry(std::shared_ptr<ITransport> t)
+{
+    // This function replaces the lambda:
+    // [this, t] { poll_loop_for(t); }
+
+    poll_loop_for(t);
 }
 
 Error Broker::stop() {
@@ -82,6 +124,7 @@ Error Broker::stop() {
     // Close all transports now that their threads are done
     std::lock_guard<std::mutex> lk(trans_mtx_);
     for (auto& t : transports_) t->close();
+        std::cout<<"Node Stoped"<<std::endl;
 
     return Error::OK;
 }

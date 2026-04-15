@@ -42,3 +42,20 @@ std::string target_ip = "0.0.0.0";     // accept from anyone
 receiver:
 cppstd::string source_ip = "127.0.0.1";   // same machine test
 std::string target_ip = "127.0.0.1";   // sender is on same machine 
+
+
+# IPC
+
+Size of the shared Memeory Buffer 
+
+── How the ring buffer uses memory ───────────────────────────────
+
+ Each slot holds:
+   [4 bytes: used flag]
+   [4 bytes: message length]
+   [N bytes: MessageHeader + SensorData payload]
+
+ So one slot needs:
+   8 + sizeof(MessageHeader) + sizeof(SensorData)
+
+ Total SHM = control block (64 bytes) + slot_count × slot_size

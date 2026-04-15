@@ -8,31 +8,19 @@
 #include <chrono>
 #include <atomic>
 #include <csignal>
-// ── How the ring buffer uses memory ───────────────────────────────
-//
-//  Each slot holds:
-//    [4 bytes: used flag]
-//    [4 bytes: message length]
-//    [N bytes: MessageHeader + SensorData payload]
-//
-//  So one slot needs:
-//    8 + sizeof(MessageHeader) + sizeof(SensorData)
-//
-//  Total SHM = control block (64 bytes) + slot_count × slot_size
+#include "message.hpp"      
+#include "shared_types.hpp" 
 
-#include "message.hpp"      // for sizeof(MessageHeader)
-#include "shared_types.hpp" // for sizeof(SensorData)
-
-static constexpr uint32_t SLOT_COUNT = 128;
+static constexpr uint32_t SLOT_COUNT = 1;
 
 static constexpr size_t SLOT_SIZE =
-    8                                  // used(4) + len(4)
-    + sizeof(commframe::MessageHeader) // 28 bytes
-    + sizeof(SensorData);              // your struct
+    8                               
+    + sizeof(commframe::MessageHeader) 
+    + sizeof(SensorData);             
 
 static constexpr size_t SHM_SIZE =
-    64                        // MmapControlBlock
-    + SLOT_COUNT * SLOT_SIZE; // all ring slots
+    64                        
+    + SLOT_COUNT * SLOT_SIZE; 
 
 static std::atomic<bool> g_running{true};
 
@@ -41,15 +29,19 @@ int main()
     std::signal(SIGINT, [](int)
                 { g_running = false; });
 
-    // ── MMAP config ───────────────────────────────────────────────
+    // MMAP config 
     commframe::MmapConfig cfg;
     cfg.shm_name = "/sensor_channel";
     cfg.slot_count = SLOT_COUNT;
-    cfg.shm_size = SHM_SIZE; // ← exact, calculated, meaningful
-    cfg.is_creator = true;   // publisher creates segment
+    cfg.shm_size = SHM_SIZE; 
+    cfg.is_creator = true;
+
+    std::cout<<"Shared Memory -> "<<SHM_SIZE<<std::endl;
 
     commframe::Node node(1, "publisher");
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
+
+    std::cout<<"Transport Count -> "<<    node.transport_count()<<std::endl;
 
     if (node.start() != commframe::Error::OK)
     {
@@ -57,7 +49,6 @@ int main()
         return 1;
     }
 
-    std::cout << "[PUB] Running — Ctrl-C to quit\n\n";
 
     uint32_t seq = 0;
 
@@ -87,15 +78,15 @@ int main()
             commframe::Priority::NORMAL,
             commframe::TransportKind::MMAP);
 
-        std::cout << "[PUB] seq=" << data.seq
-                  << "  temp=" << data.temperature << " C"
-                  << "  press=" << data.pressure << " hPa"
-                  << "  hum=" << data.humidity << " %\n";
+        // std::cout << "[PUB] seq=" << data.seq
+        //           << "  timestamp=" << data.timestamp_us << " C"
+        //           << "  temp=" << data.temperature << " C"
+        //           << "  press=" << data.pressure << " hPa"
+        //           << "  hum=" << data.humidity << " %\n";
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        std::this_thread::sleep_for(std::chrono::seconds(1));
     }
 
     node.stop();
-    std::cout << "[PUB] stopped. total sent=" << seq << "\n";
     return 0;
 }

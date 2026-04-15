@@ -8,6 +8,7 @@
 #include <atomic>
 #include <thread>
 #include <chrono>
+#include <iostream>
 
 namespace commframe
 {
@@ -38,7 +39,11 @@ namespace commframe
     // ─────────────────────────────────────────────
 
     MmapTransport::MmapTransport(MmapConfig cfg)
-        : cfg_(std::move(cfg)) {}
+        : cfg_(std::move(cfg)) {
+
+             std::cout<<"MmapTransport Is Construced  Shared Name -> " <<cfg_.shm_name<<" Shared Size -> "<<cfg_.shm_size<<std::endl;
+
+        }
 
     MmapTransport::~MmapTransport()
     {
@@ -60,7 +65,6 @@ namespace commframe
         return (cfg_.shm_size - sizeof(MmapControlBlock)) / cfg_.slot_count;
     }
 
-    // ─────────────────────────────────────────────
     Error MmapTransport::open()
     {
         if (open_)

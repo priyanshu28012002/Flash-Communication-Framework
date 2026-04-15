@@ -1,9 +1,12 @@
 #include "node.hpp"
-
+#include <iostream>    
 namespace commframe {
 
 Node::Node(NodeId id, std::string name)
-    : id_(id), name_(std::move(name)) {}
+    : id_(id), name_(std::move(name)) {
+
+        std::cout<<"Node Is Construced id -> "<<id_<<" name -> "<<name_ <<std::endl;
+    }
 
 Node::~Node() { stop(); }
 
@@ -13,6 +16,10 @@ void Node::add_transport(std::shared_ptr<ITransport> t) {
 
 Error Node::start() { return broker_.start(); }
 Error Node::stop()  { return broker_.stop();  }
+
+int  Node::transport_count(){
+    return broker_.transport_count();
+}
 
 // ─────────────────────────────────────────────
 Error Node::publish(TopicId topic, const void* data, size_t len,
