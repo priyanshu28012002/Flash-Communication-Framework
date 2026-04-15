@@ -10,6 +10,8 @@
 #include <thread>
 #include <atomic>
 #include <functional>
+#include "mmap_transport.hpp"
+
 
 namespace commframe
 {
@@ -44,7 +46,7 @@ namespace commframe
         std::shared_ptr<ITransport> get_transport(TransportKind kind) const;
 
         // ── Lifecycle ─────────────────────────────────────────────────────
-        Error start(); ///< open all transports, spawn one thread per transport
+        Error start(MmapConfig cfg); ///< open all transports, spawn one thread per transport
         Error stop();  ///< signal threads to stop, join them, close transports
 
         // ── Publish ───────────────────────────────────────────────────────

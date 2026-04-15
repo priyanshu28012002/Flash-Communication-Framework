@@ -1,7 +1,10 @@
 #pragma once
 
 #include "transport.hpp"
+#include "message.hpp"
 #include <string>
+#include <iostream>
+
 #include <cstddef>
 
 namespace commframe {
@@ -18,10 +21,16 @@ namespace commframe {
 //  Lock-free via atomic indices (single-producer / single-consumer).
 // ─────────────────────────────────────────────
 struct MmapConfig {
-    std::string shm_name   { "/commframe_default" }; ///< POSIX shm name
-    size_t      shm_size   { 4 * 1024 * 1024      }; ///< total segment bytes (default 4 MB)
+    std::string shm_name   { "/commframe_default"  }; ///< POSIX shm name
+    size_t      shm_size   { 4 * 1024 * 1024       }; ///< total segment bytes (default 4 MB)
     uint32_t    slot_count { 256                   }; ///< ring-buffer slots
     bool        is_creator { true                  }; ///< true = create, false = attach
+    bool        append     { true                  };
+    size_t      msg_size   {4 * 1024 * 1024        };
+    int         node_id    {99                     };
+    std::string node_name  {"Null"                 };
+
+    
 };
 
 class MmapTransport : public ITransport {

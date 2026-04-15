@@ -5,6 +5,9 @@
 #include "types.hpp"
 #include <string>
 #include <memory>
+#include "mmap_transport.hpp"
+
+
 
 namespace commframe
 {
@@ -36,7 +39,7 @@ namespace commframe
         void add_transport(std::shared_ptr<ITransport> t);
 
         // ── Lifecycle ─────────────────────────────
-        Error start();
+        Error start( MmapConfig cfg);
         Error stop();
 
         // ── Publish ───────────────────────────────

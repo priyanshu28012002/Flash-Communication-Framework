@@ -10,6 +10,16 @@
 #include <chrono>
 #include <iostream>
 
+constexpr bool terminalPrint = false;
+
+void Print(std::string msg)
+{
+    if (terminalPrint)
+    {
+        std::cout << msg << std::endl;
+    }
+}
+
 namespace commframe
 {
 
@@ -27,10 +37,12 @@ namespace commframe
     {
         uint32_t magic{0xCFBA5E01u};
         uint32_t slot_count{0};
-        uint32_t slot_bytes{0}; ///< bytes per slot (fixed)
+        uint32_t slot_bytes{0};
         std::atomic<uint32_t> write_idx{0};
         std::atomic<uint32_t> read_idx{0};
-        uint8_t _pad[44]{}; ///< pad to 64 bytes
+        bool append{true};  // 1 byte
+        uint8_t _pad[43]{}; // 43 bytes to reach 64 total
+        // Total: 4+4+4+4+4+1+43 = 64 bytes
     };
 
     static_assert(sizeof(MmapTransport::MmapControlBlock) == 64,
@@ -39,11 +51,21 @@ namespace commframe
     // ─────────────────────────────────────────────
 
     MmapTransport::MmapTransport(MmapConfig cfg)
-        : cfg_(std::move(cfg)) {
+        : cfg_(std::move(cfg))
+    {
 
-             std::cout<<"MmapTransport Is Construced  Shared Name -> " <<cfg_.shm_name<<" Shared Size -> "<<cfg_.shm_size<<std::endl;
+        size_t SLOT_SIZE =
+            8                                 
+            + sizeof(commframe::MessageHeader) 
+            + cfg_.msg_size;
 
-        }
+        size_t SHM_SIZE =
+            64                       
+            + cfg_.slot_count * SLOT_SIZE; 
+
+        cfg_.shm_size = SHM_SIZE;
+        std::cout << "MmapTransport Is Construced  Shared Name -> " << cfg_.shm_name << " Shared Size -> " << cfg_.shm_size << std::endl;
+    }
 
     MmapTransport::~MmapTransport()
     {
@@ -67,6 +89,8 @@ namespace commframe
 
     Error MmapTransport::open()
     {
+
+        Print("[MmapTransport] Open");
         if (open_)
             return Error::OK;
 
@@ -97,14 +121,15 @@ namespace commframe
 
         if (cfg_.is_creator)
         {
+            // std::cout<<" Slot Count -> "<<cfg_.slot_count<<std::endl;
             // Initialise control block
             auto *c = ctrl();
             new (c) MmapControlBlock{};
             c->slot_count = cfg_.slot_count;
             c->slot_bytes = static_cast<uint32_t>(slot_capacity());
+            c->append = cfg_.append;
             // Zero the data area
-            std::memset(data_base(), 0,
-                        cfg_.shm_size - sizeof(MmapControlBlock));
+            std::memset(data_base(), 0, cfg_.shm_size - sizeof(MmapControlBlock));
         }
 
         open_ = true;
@@ -113,8 +138,10 @@ namespace commframe
 
     Error MmapTransport::close()
     {
+        Print("[MmapTransport] Close");
         if (!open_)
             return Error::OK;
+
         munmap(shm_ptr_, cfg_.shm_size);
         ::close(shm_fd_);
         if (cfg_.is_creator)
@@ -130,48 +157,54 @@ namespace commframe
     // ─────────────────────────────────────────────
     Error MmapTransport::send(const Message &msg)
     {
+        Print("[MmapTransport] Send");
+
         if (!open_)
             return Error::NOT_CONNECTED;
 
         auto *c = ctrl();
-        uint32_t sc = c->slot_count;
-        uint32_t sbytes = c->slot_bytes;
+        uint32_t slot_count = c->slot_count;
+        uint32_t slotBytes = c->slot_bytes;
         uint8_t *base = data_base();
 
         Bytes serialised = msg.serialize();
         uint32_t payload_size = static_cast<uint32_t>(serialised.size());
-
-        if (payload_size + 8 > sbytes)
+        if (payload_size + 8 > slotBytes)
             return Error::BUFFER_FULL;
 
         // Spin-wait for a free slot (SPSC ring, so just check)
-        uint32_t wi = c->write_idx.load(std::memory_order_relaxed);
-        uint32_t ri = c->read_idx.load(std::memory_order_acquire);
-        if ((wi - ri) >= sc)
+        uint32_t write_idx = c->write_idx.load(std::memory_order_relaxed);
+        uint32_t read_idx = c->read_idx.load(std::memory_order_acquire);
+        if ((write_idx - read_idx) >= slot_count && !c->append)
             return Error::BUFFER_FULL;
-
-        uint32_t slot = wi % sc;
-        uint8_t *sptr = base + slot * sbytes;
-
+        uint32_t slot = write_idx % slot_count;
+        write_idx = slot;
+        // std::cout << "write_idx " << write_idx << " read_idx " << read_idx << std::endl;
+        // std::cout << "Slot " << slot << " Slot Count " << slot_count << std::endl;
+        uint8_t *slotPtr = base + slot * slotBytes;
+        std::cout << "Addr: " << static_cast<void *>(slotPtr) << std::endl;
         // Write: [used=0 while writing][len][data] then set used=1
-        std::memcpy(sptr + 8, serialised.data(), payload_size);
-        std::memcpy(sptr + 4, &payload_size, 4);
+        std::memcpy(slotPtr + 8, serialised.data(), payload_size);
+        std::memcpy(slotPtr + 4, &payload_size, 4);
         uint32_t used = 1;
-        std::memcpy(sptr, &used, 4);
+        std::memcpy(slotPtr, &used, 4);
 
+        // Increment the writer_index by one
         c->write_idx.fetch_add(1, std::memory_order_release);
+
         return Error::OK;
     }
 
     // ─────────────────────────────────────────────
     Error MmapTransport::poll(MessageCallback cb, int timeout_ms)
     {
+        Print("[MmapTransport] Poll");
         if (!open_)
             return Error::NOT_CONNECTED;
 
         auto *c = ctrl();
-        uint32_t sc = c->slot_count;
-        uint32_t sbytes = c->slot_bytes;
+        uint32_t slot_count = c->slot_count;
+        uint32_t slotBytes = c->slot_bytes;
         uint8_t *base = data_base();
 
         auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
@@ -190,18 +223,18 @@ namespace commframe
                 continue;
             }
 
-            uint32_t slot = ri % sc;
-            uint8_t *sptr = base + slot * sbytes;
+            uint32_t slot = ri % slot_count;
+            uint8_t *slotPtr = base + slot * slotBytes;
 
             uint32_t used = 0, len = 0;
-            std::memcpy(&used, sptr, 4);
-            std::memcpy(&len, sptr + 4, 4);
+            std::memcpy(&used, slotPtr, 4);
+            std::memcpy(&len, slotPtr + 4, 4);
 
-            if (used && len && len + 8 <= sbytes)
+            if (used && len && len + 8 <= slotBytes)
             {
                 try
                 {
-                    Message m = Message::deserialize(sptr + 8, len);
+                    Message m = Message::deserialize(slotPtr + 8, len);
                     if (cb)
                         cb(m);
                 }

@@ -11,39 +11,39 @@
 #include "message.hpp"      
 #include "shared_types.hpp" 
 
-static constexpr uint32_t SLOT_COUNT = 1;
-
-static constexpr size_t SLOT_SIZE =
-    8                               
-    + sizeof(commframe::MessageHeader) 
-    + sizeof(SensorData);             
-
-static constexpr size_t SHM_SIZE =
-    64                        
-    + SLOT_COUNT * SLOT_SIZE; 
+static constexpr uint32_t SLOT_COUNT = 3;
+static constexpr size_t MESSAGE_SIZE = sizeof(SensorData);   
 
 static std::atomic<bool> g_running{true};
+
+
+// Setup communication channel for publisher
+commframe::MmapConfig setupSubscriberChannel() {
+    commframe::MmapConfig cfg;
+    cfg.shm_name = "/sensor_channel";
+    cfg.slot_count = SLOT_COUNT;
+    cfg.msg_size = MESSAGE_SIZE;
+    cfg.is_creator = true;
+    cfg.append = true;
+    cfg.node_id = 1;
+    cfg.node_name = "publisher";
+    return cfg;
+}
 
 int main()
 {
     std::signal(SIGINT, [](int)
                 { g_running = false; });
 
-    // MMAP config 
-    commframe::MmapConfig cfg;
-    cfg.shm_name = "/sensor_channel";
-    cfg.slot_count = SLOT_COUNT;
-    cfg.shm_size = SHM_SIZE; 
-    cfg.is_creator = true;
+    // Setup configuration
+    commframe::MmapConfig cfg = setupSubscriberChannel();
 
-    std::cout<<"Shared Memory -> "<<SHM_SIZE<<std::endl;
-
-    commframe::Node node(1, "publisher");
+    // Create node
+    commframe::Node node(cfg.node_id, cfg.node_name);
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
 
-    std::cout<<"Transport Count -> "<<    node.transport_count()<<std::endl;
 
-    if (node.start() != commframe::Error::OK)
+    if (node.start(cfg) != commframe::Error::OK)
     {
         std::cerr << "[PUB] Failed to start\n";
         return 1;
@@ -54,7 +54,6 @@ int main()
 
     while (g_running)
     {
-        // ── Fill the struct ───────────────────────────────────────
         SensorData data;
         data.timestamp_us = now_us();
         data.sensor_id = 42;
@@ -66,10 +65,7 @@ int main()
         for (int i = 0; i < 8; ++i)
             data.channels[i] = static_cast<float>(i) * 0.1f + seq * 0.001f;
 
-        // ── Publish: struct → raw bytes ───────────────────────────
-        //   node.publish() accepts (topic, raw_ptr, size_bytes, ...)
-        //   Under the hood: memcpy into the mmap ring slot.
-        //   No heap allocation on the hot path.
+
         node.publish(
             Topics::SENSOR_DATA,
             &data,              // pointer to your struct

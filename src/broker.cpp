@@ -3,10 +3,20 @@
 #include <chrono>
 #include <iostream>
 
+constexpr bool terminalPrint = false;
+
+void PrintBroker(std::string msg)
+{
+    if (terminalPrint)
+    {
+        std::cout <<"[Broker] "<< msg << std::endl;
+    }
+}
+
 namespace commframe {
 
 Broker::Broker() {
- std::cout<<"Broker Is Construced" <<std::endl;
+ //std::cout<<"Broker Is Construced" <<std::endl;
 
 }
 Broker::~Broker() { stop(); }
@@ -18,7 +28,7 @@ Broker::~Broker() { stop(); }
 void Broker::add_transport(std::shared_ptr<ITransport> t) {
     std::lock_guard<std::mutex> lk(trans_mtx_);
     transports_.push_back(std::move(t));
-    std::cout<<"Add Transport to the Node "<<std::endl;
+    // std::cout<<"Add Transport to the Node "<<std::endl;
 }
 
 void Broker::remove_transport(TransportKind kind) {
@@ -27,7 +37,7 @@ void Broker::remove_transport(TransportKind kind) {
         std::remove_if(transports_.begin(), transports_.end(),
             [kind](const auto& t){ return t->kind() == kind; }),
         transports_.end());
-    std::cout<<"Remove Transport to the Node "<<std::endl;
+    // std::cout<<"Remove Transport to the Node "<<std::endl;
     
 }
 
@@ -39,7 +49,7 @@ std::shared_ptr<ITransport> Broker::get_transport(TransportKind kind) const {
 }
 
 
-Error Broker::start()
+Error Broker::start(MmapConfig cfg)
 {
     // Prevent double start
     if (running_)
@@ -53,6 +63,7 @@ Error Broker::start()
     //  - SERIAL → open tty
     // Abort immediately if any transport fails
     // ------------------------------------------------------------
+    
     {
         std::lock_guard<std::mutex> lk(trans_mtx_);
         for (auto& t : transports_)
@@ -81,7 +92,8 @@ Error Broker::start()
     //
     // This improves latency and isolation between channels
     // ------------------------------------------------------------
-    {
+
+    if(!cfg.is_creator){
         std::lock_guard<std::mutex> lk(trans_mtx_);
 
         for (auto& t : transports_)
@@ -96,7 +108,7 @@ Error Broker::start()
         }
     }
 
-    std::cout << "Node Started" << std::endl;
+   // std::cout << "Node Started" << std::endl;
 
     return Error::OK;
 }
@@ -143,6 +155,9 @@ Error Broker::stop() {
 //      not affected by this outer timeout
 // ─────────────────────────────────────────────
 void Broker::poll_loop_for(std::shared_ptr<ITransport> t) {
+    
+    PrintBroker("Poll_loop_for");
+
     while (running_) {
 
         // Guard against a transport that failed to open or was closed
@@ -189,6 +204,8 @@ void Broker::dispatch(const Message& msg) {
 //  msg.header.transport == kind  → send only on that transport kind
 // ─────────────────────────────────────────────
 Error Broker::publish(Message msg) {
+
+    // std::cout<<"Ready To Publish -> "<<msg.header.topic<<std::endl;
     if (!running_) return Error::NOT_CONNECTED;
 
     TransportKind target = static_cast<TransportKind>(msg.header.transport);
@@ -200,12 +217,18 @@ Error Broker::publish(Message msg) {
         snap = transports_;
     }
 
+    int count = 0;
     for (auto& t : snap) {
+        count++;
         if (msg.header.transport == 0 || t->kind() == target) {
             // Stamp the actual transport kind into the header before sending
             msg.header.transport = static_cast<uint8_t>(t->kind());
             t->send(msg);
         }
+            // std::cout<<"t->send(msg) "<<count<<std::endl;
+
+
+
     }
     return Error::OK;
 }

@@ -1,5 +1,6 @@
 #include "node.hpp"
 #include <iostream>    
+
 namespace commframe {
 
 Node::Node(NodeId id, std::string name)
@@ -14,7 +15,7 @@ void Node::add_transport(std::shared_ptr<ITransport> t) {
     broker_.add_transport(std::move(t));
 }
 
-Error Node::start() { return broker_.start(); }
+Error Node::start( MmapConfig cfg) { return broker_.start(cfg); }
 Error Node::stop()  { return broker_.stop();  }
 
 int  Node::transport_count(){
