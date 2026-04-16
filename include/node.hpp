@@ -39,7 +39,7 @@ namespace commframe
         void add_transport(std::shared_ptr<ITransport> t);
 
         // ── Lifecycle ─────────────────────────────
-        Error start( MmapConfig cfg);
+        Error start( );
         Error stop();
 
         // ── Publish ───────────────────────────────

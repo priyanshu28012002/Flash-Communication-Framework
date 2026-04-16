@@ -15,6 +15,8 @@
 
 namespace commframe
 {
+        class MmapTransport;  // Forward declaration
+
 
     struct Subscription
     {
@@ -46,7 +48,7 @@ namespace commframe
         std::shared_ptr<ITransport> get_transport(TransportKind kind) const;
 
         // ── Lifecycle ─────────────────────────────────────────────────────
-        Error start(MmapConfig cfg); ///< open all transports, spawn one thread per transport
+        Error start(); ///< open all transports, spawn one thread per transport
         Error stop();  ///< signal threads to stop, join them, close transports
 
         // ── Publish ───────────────────────────────────────────────────────
@@ -92,6 +94,8 @@ namespace commframe
         // ── One thread per transport (replaces the old single poll_thread_) ──
         std::vector<std::thread> poll_threads_;
         std::atomic<bool> running_{false};
+
+        void createThreadForSubscriber();
     };
 
 } // namespace commframe

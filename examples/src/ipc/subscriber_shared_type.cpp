@@ -38,11 +38,9 @@ commframe::MmapConfig setupSubscriberChannel() {
     cfg.msg_size = MESSAGE_SIZE;
     cfg.is_creator = false;
     cfg.append = false;
-    cfg.node_id = 2;
-    cfg.node_name = "subscriber";
+    cfg.reconnect_retry_ms = 1000;
     return cfg;
 }
-
 
 
 int main() {
@@ -50,19 +48,23 @@ int main() {
     
     // Setup configuration
     commframe::MmapConfig cfg = setupSubscriberChannel();
+    // commframe::MmapConfig cfg2 = setupPublisherChannel();
+
     
     // Create node
-    commframe::Node node(cfg.node_id, cfg.node_name);
+    commframe::Node node(2,"subscriber" );
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
+    // node.add_transport(std::make_shared<commframe::MmapTransport>(cfg2));
 
-    if (node.start(cfg) != commframe::Error::OK) {
+
+    if (node.start() != commframe::Error::OK) {
         std::cerr << "[SUB] Failed to start — is the publisher running?\n";
         return 1;
     }
     node.subscribe(Topics::SENSOR_DATA, on_sensor_data);
     
-    std::cout << "[SUB] Listening on topic " << Topics::SENSOR_DATA 
-              << " — Ctrl-C to quit\n\n";
+    // std::cout << "[SUB] Listening on topic " << Topics::SENSOR_DATA 
+    //           << " — Ctrl-C to quit\n\n";
     
     while (g_running) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));

@@ -6,7 +6,7 @@ namespace commframe {
 Node::Node(NodeId id, std::string name)
     : id_(id), name_(std::move(name)) {
 
-        std::cout<<"Node Is Construced id -> "<<id_<<" name -> "<<name_ <<std::endl;
+        // std::cout<<"Node Is Construced id -> "<<id_<<" name -> "<<name_ <<std::endl;
     }
 
 Node::~Node() { stop(); }
@@ -15,7 +15,7 @@ void Node::add_transport(std::shared_ptr<ITransport> t) {
     broker_.add_transport(std::move(t));
 }
 
-Error Node::start( MmapConfig cfg) { return broker_.start(cfg); }
+Error Node::start( ) { return broker_.start(); }
 Error Node::stop()  { return broker_.stop();  }
 
 int  Node::transport_count(){

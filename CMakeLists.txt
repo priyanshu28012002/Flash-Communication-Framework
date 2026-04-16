@@ -71,6 +71,12 @@ if(COMMFRAME_BUILD_EXAMPLES)
     # add_executable(tcp_sender examples/src/tcp/tcp_sender.cpp)
     # add_executable(tcp_sender_ip examples/src/tcp/tcp_sender_ip.cpp)
     # add_executable(tcp_receiver_ip examples/src/tcp/tcp_receiver_ip.cpp)
+
+    #octoRobot
+    add_executable(node1 examples/src/octoRobot/node1.cpp)
+    add_executable(node2 examples/src/octoRobot/node2.cpp)
+    add_executable(node3 examples/src/octoRobot/node3.cpp)
+
   
  
 
@@ -94,6 +100,9 @@ if(COMMFRAME_BUILD_EXAMPLES)
         # tcp_sender
         # tcp_sender_ip
         # tcp_receiver_ip
+        node1
+        node2
+        node3
     )
         target_link_libraries(${tgt} PRIVATE commframe)
     endforeach()

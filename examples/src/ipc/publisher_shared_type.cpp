@@ -23,9 +23,7 @@ commframe::MmapConfig setupSubscriberChannel() {
     cfg.slot_count = SLOT_COUNT;
     cfg.msg_size = MESSAGE_SIZE;
     cfg.is_creator = true;
-    cfg.append = true;
-    cfg.node_id = 1;
-    cfg.node_name = "publisher";
+    cfg.append = false;
     return cfg;
 }
 
@@ -41,7 +39,7 @@ int main()
     commframe::Node node(cfg.node_id, cfg.node_name);
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
 
-    if (node.start(cfg) != commframe::Error::OK)
+    if (node.start() != commframe::Error::OK)
     {
         std::cerr << "[PUB] Failed to start\n";
         return 1;
@@ -71,11 +69,12 @@ int main()
             commframe::Priority::NORMAL,
             commframe::TransportKind::MMAP);
 
-        // std::cout << "[PUB] seq=" << data.seq
-        //           << "  timestamp=" << data.timestamp_us << " C"
-        //           << "  temp=" << data.temperature << " C"
-        //           << "  press=" << data.pressure << " hPa"
-        //           << "  hum=" << data.humidity << " %\n";
+        std::cout << "[PUB] seq= " << data.seq
+                  << "  timestamp=" << data.timestamp_us << " C"
+                  << "  temp=" << data.temperature << " C"
+                  << "  press=" << data.pressure << " hPa"
+                  << "  hum=" << data.humidity << " %\n";
+        
 
         std::this_thread::sleep_for(std::chrono::seconds(1));
     }
