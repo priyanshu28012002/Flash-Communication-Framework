@@ -232,3 +232,39 @@ uint8_t *MmapTransport::data_base() const
 }
 ```
 So in simple terms: **`data_base()` returns a pointer to where your actual message data lives, skipping over the bookkeeping header at the beginning of shared memory.**
+
+
+# errors
+[SUB] seq=16 temp=27.2538°C press=1014.12 hPa latency=2726635us
+
+[SUB] seq=17 temp=27.35°C press=1014.11 hPa latency=1726549us
+
+[SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726459us
+
+[SUB] seq=16 temp=27.2538°C press=1014.12 hPa latency=2726656us
+
+[SUB] seq=17 temp=27.35°C press=1014.11 hPa latency=1726570us
+
+[SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726484us
+
+[SUB] seq=16 temp=27.2538°C press=1014.12 hPa latency=2726681us
+
+[SUB] seq=17 temp=27.35°C press=1014.11 hPa latency=1726595us
+
+
+[SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726503us
+
+[SUB] seq=16 temp=27.2538°C press=1014.12 hPa latency=2726700us
+
+
+[SUB] seq=17 temp=27.35°C press=1014.11 hPa latency=1726615us
+
+[SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726525us
+
+[SUB] seq=16 temp=27.2538°C press=1014.12 hPa latency=2726723us
+
+[SUB] seq=17 temp=27.35°C press=1014.11 hPa latency=1726637us
+
+[SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726547us
+
+[SUB] seq=19 temp=27.5244°C press=1014.08 hPa latency=144us

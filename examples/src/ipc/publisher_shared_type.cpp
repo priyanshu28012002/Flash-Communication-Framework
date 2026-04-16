@@ -16,7 +16,6 @@ static constexpr size_t MESSAGE_SIZE = sizeof(SensorData);
 
 static std::atomic<bool> g_running{true};
 
-
 // Setup communication channel for publisher
 commframe::MmapConfig setupSubscriberChannel() {
     commframe::MmapConfig cfg;
@@ -42,13 +41,11 @@ int main()
     commframe::Node node(cfg.node_id, cfg.node_name);
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
 
-
     if (node.start(cfg) != commframe::Error::OK)
     {
         std::cerr << "[PUB] Failed to start\n";
         return 1;
     }
-
 
     uint32_t seq = 0;
 

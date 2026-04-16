@@ -55,13 +55,11 @@ int main() {
     commframe::Node node(cfg.node_id, cfg.node_name);
     node.add_transport(std::make_shared<commframe::MmapTransport>(cfg));
 
-
     if (node.start(cfg) != commframe::Error::OK) {
         std::cerr << "[SUB] Failed to start — is the publisher running?\n";
         return 1;
     }
     node.subscribe(Topics::SENSOR_DATA, on_sensor_data);
-
     
     std::cout << "[SUB] Listening on topic " << Topics::SENSOR_DATA 
               << " — Ctrl-C to quit\n\n";
