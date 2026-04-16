@@ -4,7 +4,7 @@
 #include <iostream>
 #include "mmap_transport.hpp"
 
-constexpr bool terminalPrint = false;
+constexpr bool terminalPrint = true;
 
 void PrintBroker(std::string msg)
 {
@@ -18,9 +18,7 @@ namespace commframe
 {
 
     Broker::Broker()
-    {
-        // std::cout<<"Broker Is Construced" <<std::endl;
-    }
+    {    }
     Broker::~Broker() { stop(); }
 
     int Broker::transport_count()
@@ -136,6 +134,7 @@ namespace commframe
     {
         // This function replaces the lambda:
         // [this, t] { poll_loop_for(t); }
+        PrintBroker("Starting loop for " + t->channel());
 
         poll_loop_for(t);
     }
@@ -165,7 +164,6 @@ namespace commframe
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
             }
-
             // Block here (up to 10 ms) waiting for data on THIS transport only.
             // When a message arrives the lambda fires dispatch() which routes
             // it to the correct topic subscribers.
@@ -173,48 +171,6 @@ namespace commframe
         }
     }
 
-    // Updated poll_loop_for in broker.cpp
-    // void Broker::poll_loop_for(std::shared_ptr<ITransport> t)
-    // {
-
-    //     PrintBroker("Poll loop for " + t->channel());
-
-    //     while (running_)
-    //     {
-    //         // If transport is closed, try to reconnect automatically
-    //         if (!t->is_open())
-    //         {
-    //             PrintBroker("Transport closed, attempting auto-reconnect...");
-
-    //             // // For mmap transport, try to reconnect
-    //             // if (t->kind() == TransportKind::MMAP)
-    //             // {
-    //             //     auto mmap_transport = std::dynamic_pointer_cast<MmapTransport>(t);
-    //             //     if (mmap_transport && mmap_transport->try_reconnect())
-    //             //     {
-    //             //         PrintBroker("Auto-reconnect successful!");
-    //             //         continue; // Continue to poll with reconnected transport
-    //             //     }
-    //             //     else
-    //             //     {
-    //             //         // Reconnect failed, wait before retry
-    //             //         std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    //             //         continue;
-    //             //     }
-    //             // }
-    //             // else
-    //             // {
-    //             //     // For other transport types, just wait
-    //             //     std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    //             //     continue;
-    //             // }
-    //         }
-
-    //         // Block here waiting for data on THIS transport only.
-    //         // t->poll([this](const Message &m)
-    //         //         { dispatch(m); }, /*timeout_ms=*/10);
-    //     }
-    // }
 
     // ─────────────────────────────────────────────
     //  dispatch()  –  route an incoming message to subscribers

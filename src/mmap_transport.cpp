@@ -11,7 +11,7 @@
 #include <iostream>
 #include <signal.h>
 
-constexpr bool terminalPrint = false;
+constexpr bool terminalPrint = true;
 
 void Print(std::string msg)
 {
@@ -23,18 +23,6 @@ void Print(std::string msg)
 
 namespace commframe
 {
-
-    bool MmapTransport::is_process_alive(pid_t pid)
-    {
-        Print("Is Process alive");
-
-        if (pid <= 0)
-        {
-            is_active_ = false;
-            return false;
-        }
-        return (kill(pid, 0) == 0);
-    }
 
     struct alignas(128) MmapTransport::MmapControlBlock
     {
@@ -88,105 +76,8 @@ namespace commframe
         return (cfg_.shm_size - sizeof(MmapControlBlock)) / cfg_.slot_count;
     }
 
-    void MmapTransport::reset_connection_state()
-    {
-        Print("Reset Connection State");
-
-        std::lock_guard<std::mutex> lock(reconnect_mtx_);
-        if (shm_ptr_ && shm_ptr_ != MAP_FAILED)
-        {
-            munmap(shm_ptr_, cfg_.shm_size);
-        }
-        if (shm_fd_ != -1)
-        {
-            ::close(shm_fd_);
-        }
-        shm_ptr_ = nullptr;
-        shm_fd_ = -1;
-        open_ = false;
-        publisher_dead_ = false;
-        cached_publisher_pid_ = 0;
-    }
-
-    bool MmapTransport::is_publisher_alive() const
-    {
-        if (!open_ || cfg_.is_creator)
-            return true;
-        if (cached_publisher_pid_ == 0)
-            return false;
-        // return is_process_alive(cached_publisher_pid_);
-        return true;
-    }
-
-    bool MmapTransport::try_reconnect()
-    {
-        Print("Try Reconnect");
-
-        if (cfg_.is_creator)
-            return true; // Publisher doesn't need reconnect
-
-        std::lock_guard<std::mutex> lock(reconnect_mtx_);
-
-        // Close existing connection if any
-        if (open_)
-        {
-            if (shm_ptr_ && shm_ptr_ != MAP_FAILED)
-            {
-                munmap(shm_ptr_, cfg_.shm_size);
-            }
-            if (shm_fd_ != -1)
-            {
-                ::close(shm_fd_);
-            }
-            open_ = false;
-        }
-
-        // Try to open with retry
-        int retry_count = 0;
-        const int max_retries = 3;
-
-        while (retry_count < max_retries)
-        {
-            int flags = O_RDWR;
-            shm_fd_ = shm_open(cfg_.shm_name.c_str(), flags, 0666);
-
-            if (shm_fd_ >= 0)
-            {
-                shm_ptr_ = mmap(nullptr, cfg_.shm_size, PROT_READ | PROT_WRITE,
-                                MAP_SHARED, shm_fd_, 0);
-
-                if (shm_ptr_ != MAP_FAILED)
-                {
-                    auto *c = ctrl();
-                    if (c->magic == 0xCFBA5E01u && c->publisher_pid > 0)
-                    {
-                        cached_publisher_pid_ = c->publisher_pid;
-                        open_ = true;
-                        publisher_dead_ = false;
-                        Print("Reconnected to publisher (PID: " + std::to_string(cached_publisher_pid_));
-
-                        return true;
-                    }
-                    munmap(shm_ptr_, cfg_.shm_size);
-                    shm_ptr_ = nullptr;
-                }
-                ::close(shm_fd_);
-                shm_fd_ = -1;
-            }
-
-            retry_count++;
-            if (retry_count < max_retries)
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.reconnect_retry_ms / max_retries));
-            }
-        }
-
-        return false;
-    }
-
     Error MmapTransport::open()
     {
-        Print("Open");
         if (open_)
             return Error::OK;
 
@@ -212,6 +103,7 @@ namespace commframe
             ::close(shm_fd_);
             return Error::IO_ERROR;
         }
+        Print("Opened Shared Memory" + std::to_string(*static_cast<int *>(shm_ptr_)) + " " + std::to_string(shm_fd_));
 
         if (cfg_.is_creator)
         {
@@ -223,7 +115,7 @@ namespace commframe
             c->publisher_pid = getpid();
             std::memset(data_base(), 0, cfg_.shm_size - sizeof(MmapControlBlock));
 
-            Print("Created as publisher (PID:" + std::to_string(getpid()));
+            Print("Created as publisher PID:" + std::to_string(getpid()) + std::to_string(*static_cast<int *>(shm_ptr_)) + " " + std::to_string(shm_fd_));
             // std::cout << "[MMAP] Created as publisher (PID: " << getpid() << ")" << std::endl;
         }
         else
@@ -250,8 +142,9 @@ namespace commframe
         Print("Close");
         if (!open_)
             return Error::OK;
-
-        reset_connection_state();
+        munmap(shm_ptr_, cfg_.shm_size);
+        ::close(shm_fd_);
+        open_ = false;
         return Error::OK;
     }
 
@@ -292,26 +185,7 @@ namespace commframe
 
     Error MmapTransport::poll(MessageCallback cb, int timeout_ms)
     {
-        // Print("[MmapTransport] Pool");
-
-        // if (!open_)
-        //     return Error::NOT_CONNECTED;
-
-        // For subscribers: check if publisher is still alive
-        if (!cfg_.is_creator && !is_publisher_alive())
-        {
-            // if (!publisher_dead_)
-            // {
-            //     std::cout << "[MMAP] Publisher died, will auto-reconnect..." << std::endl;
-            //     publisher_dead_ = true;
-            //     break;
-            // }
-
-            open_ = false; // Mark as closed so poll_loop will trigger reconnect
-            std::cout << "H_______________" << std::endl;
-
-            return Error::NOT_CONNECTED;
-        }
+        // Print("[MmapTransport] Pool " + std::to_string(count++));
 
         is_active_ = true;
         auto *c = ctrl();
