@@ -43,6 +43,10 @@ namespace commframe
         bool is_active() override { return is_active_; }
         std::string channel() override { return cfg_.shm_name; }
         int count = 0;
+        // in mmap_transport.hpp, private section:
+uint32_t cached_generation_{0};      // what generation we connected to
+std::chrono::steady_clock::time_point last_dead_check_{};  // throttle kill() calls
+    bool try_reconnect();
 
     private:
         bool is_creator_;

@@ -33,7 +33,7 @@ void on_sensor_data(const commframe::Message& msg) {
 // Setup communication channel for subscriber
 commframe::MmapConfig setupSubscriberChannel() {
     commframe::MmapConfig cfg;
-    cfg.shm_name = "/sensor_channel";
+    cfg.shm_name = "/channel";
     cfg.slot_count = SLOT_COUNT;
     cfg.msg_size = MESSAGE_SIZE;
     cfg.is_creator = false;

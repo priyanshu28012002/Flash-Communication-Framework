@@ -18,7 +18,8 @@ namespace commframe
 {
 
     Broker::Broker()
-    {    }
+    {
+    }
     Broker::~Broker() { stop(); }
 
     int Broker::transport_count()
@@ -28,7 +29,7 @@ namespace commframe
 
     void Broker::add_transport(std::shared_ptr<ITransport> t)
     {
-                PrintBroker("Add Transport");
+        PrintBroker("Add Transport");
 
         std::lock_guard<std::mutex> lk(trans_mtx_);
         transports_.push_back(std::move(t));
@@ -71,13 +72,28 @@ namespace commframe
         // Abort immediately if any transport fails
         // ------------------------------------------------------------
 
+        // {
+        //     std::lock_guard<std::mutex> lk(trans_mtx_);
+        //     for (auto &t : transports_)
+        //     {
+        //         Error e = t->open();
+        //         if (e != Error::OK)
+        //             return e;
+        //     }
+        // }
+
+        // CHANGE TO:
         {
             std::lock_guard<std::mutex> lk(trans_mtx_);
             for (auto &t : transports_)
             {
                 Error e = t->open();
                 if (e != Error::OK)
-                    return e;
+                {
+                    if (!t->is_creator())
+                        continue; // ← subscriber: publisher not up yet, poll_loop will retry
+                    return e;     // ← publisher: real error, fail immediately
+                }
             }
         }
 
@@ -119,7 +135,7 @@ namespace commframe
 
             PrintBroker("Looking for " + t->channel());
 
-            if (!t->is_creator()&& !t->is_active())
+            if (!t->is_creator() && !t->is_active())
             {
                 poll_threads_.emplace_back(
                     &Broker::pollThreadEntry, // function pointer
@@ -152,25 +168,30 @@ namespace commframe
     //    • For MMAP the ring-buffer has its own µs-level spin so latency is
     //      not affected by this outer timeout
     // ─────────────────────────────────────────────
-    void Broker::poll_loop_for(std::shared_ptr<ITransport> t) {
+    void Broker::poll_loop_for(std::shared_ptr<ITransport> t)
+    {
 
         PrintBroker("Poll_loop_for");
 
-        while (running_) {
+        while (running_)
+        {
 
             // Guard against a transport that failed to open or was closed
             // externally — sleep briefly and retry rather than tight-spinning
-            if (!t->is_open()) {
+            if (t->is_active())
+            {
+                PrintBroker("is_active");
+
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
             }
             // Block here (up to 10 ms) waiting for data on THIS transport only.
             // When a message arrives the lambda fires dispatch() which routes
             // it to the correct topic subscribers.
-            t->poll([this](const Message& m){ dispatch(m); }, /*timeout_ms=*/10);
+            t->poll([this](const Message &m)
+                    { dispatch(m); }, /*timeout_ms=*/10);
         }
     }
-
 
     // ─────────────────────────────────────────────
     //  dispatch()  –  route an incoming message to subscribers
