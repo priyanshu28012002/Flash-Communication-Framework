@@ -72,16 +72,6 @@ namespace commframe
         // Abort immediately if any transport fails
         // ------------------------------------------------------------
 
-        // {
-        //     std::lock_guard<std::mutex> lk(trans_mtx_);
-        //     for (auto &t : transports_)
-        //     {
-        //         Error e = t->open();
-        //         if (e != Error::OK)
-        //             return e;
-        //     }
-        // }
-
         // CHANGE TO:
         {
             std::lock_guard<std::mutex> lk(trans_mtx_);
@@ -252,7 +242,6 @@ namespace commframe
                 msg.header.transport = static_cast<uint8_t>(t->kind());
                 t->send(msg);
             }
-            // std::cout<<"t->send(msg) "<<count<<std::endl;
         }
         return Error::OK;
     }

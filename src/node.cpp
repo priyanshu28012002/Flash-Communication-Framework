@@ -6,7 +6,6 @@ namespace commframe {
 Node::Node(NodeId id, std::string name)
     : id_(id), name_(std::move(name)) {
 
-        // std::cout<<"Node Is Construced id -> "<<id_<<" name -> "<<name_ <<std::endl;
     }
 
 Node::~Node() { stop(); }

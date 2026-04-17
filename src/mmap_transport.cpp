@@ -50,19 +50,12 @@ namespace commframe
         cfg_.shm_size = SHM_SIZE;
         is_creator_ = cfg.is_creator;
         Print("Transport created - " + cfg_.shm_name);
-        // std::cout << "[MMAP] Transport created - " << cfg_.shm_name
-        //           << " (creator=" << cfg_.is_creator << ")" << std::endl;
     }
 
     MmapTransport::~MmapTransport()
     {
         close();
     }
-
-    // bool MmapTransport::is_creator(){
-    //     return is_creator_;
-    // }
-
     MmapTransport::MmapControlBlock *MmapTransport::ctrl() const
     {
         return reinterpret_cast<MmapControlBlock *>(shm_ptr_);
@@ -83,11 +76,6 @@ namespace commframe
         if (open_)
             return Error::OK;
 
-        // int flags = cfg_.is_creator ? (O_CREAT | O_RDWR | O_TRUNC) : O_RDWR;
-
-        // shm_fd_ = shm_open(cfg_.shm_name.c_str(), flags, 0666);
-
-        //                      Print("shm_fd_: "+ std::to_string(shm_fd_) );
         int flags = cfg_.is_creator ? (O_CREAT | O_RDWR | O_TRUNC) : O_RDWR;
 
         shm_fd_ = shm_open(cfg_.shm_name.c_str(), flags, 0666);
@@ -141,7 +129,6 @@ namespace commframe
             std::memset(data_base(), 0, cfg_.shm_size - sizeof(MmapControlBlock));
 
             Print("Created as publisher PID:" + std::to_string(getpid()) + std::to_string(*static_cast<int *>(shm_ptr_)) + " " + std::to_string(shm_fd_));
-            // std::cout << "[MMAP] Created as publisher (PID: " << getpid() << ")" << std::endl;
         }
         else
         {
@@ -260,56 +247,13 @@ namespace commframe
         return Error::OK;
     }
 
-    // Error MmapTransport::poll(MessageCallback cb, int timeout_ms)
-    // {
-    //     // Print("[MmapTransport] Pool " + std::to_string(count++));
-    //     is_active_ = true;
-    //     auto *c = ctrl();
-    //     uint32_t slot_count = c->slot_count;
-    //     uint32_t slotBytes = c->slot_bytes;
-    //     uint8_t *base = data_base();
-    //     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    //     do
-    //     {
-    //         uint32_t wi = c->write_idx.load(std::memory_order_acquire);
-    //         uint32_t ri = c->read_idx.load(std::memory_order_relaxed);
-    //         if (wi == ri)
-    //         {
-    //             if (timeout_ms == 0)
-    //                 break;
-    //             std::this_thread::sleep_for(std::chrono::microseconds(100));
-    //             continue;
-    //         }
-    //         uint32_t slot = ri % slot_count;
-    //         uint8_t *slotPtr = base + slot * slotBytes;
-    //         uint32_t used = 0, len = 0;
-    //         std::memcpy(&used, slotPtr, 4);
-    //         std::memcpy(&len, slotPtr + 4, 4);
-    //         if (used && len && len + 8 <= slotBytes)
-    //         {
-    //             try
-    //             {
-    //                 Message m = Message::deserialize(slotPtr + 8, len);
-    //                 if (cb)
-    //                     cb(m);
-    //             }
-    //             catch (...)
-    //             {
-    //             }
-    //         }
-    //         c->read_idx.fetch_add(1, std::memory_order_release);
-    //     } while (timeout_ms < 0 ||
-    //              (timeout_ms > 0 &&
-    //               std::chrono::steady_clock::now() < deadline));
-    //     return Error::OK;
-    // }
 
     Error MmapTransport::poll(MessageCallback cb, int timeout_ms)
     {
         if (!open_ || shm_ptr_ == nullptr)
         {
             if (!try_reconnect())
-                return Error::NOT_CONNECTED; // broker will retry next cycle
+                return Error::NOT_CONNECTED; 
             return Error::OK;
         }
 
@@ -317,50 +261,10 @@ namespace commframe
         if (c == nullptr || c->status == false)
         {
             if (!try_reconnect())
-                return Error::NOT_CONNECTED; // broker will retry next cycle
+                return Error::NOT_CONNECTED; 
             return Error::OK;
         }
-        // Check 1: PID liveness — is the publisher process still alive?
-        // bool pid_dead = (kill(cached_publisher_pid_, 0) != 0);
-
-        // // Check 2: Generation change — publisher restarted with same inode?
-        // bool gen_changed = (c->generation != cached_generation_);
-
-        // if (pid_dead || gen_changed)
-        // {
-        //     Print("Publisher dead or restarted — attempting reconnect");
-        //     if (!try_reconnect())
-        //         return Error::NOT_CONNECTED; // broker will retry next cycle
-        //     return Error::OK;                // reconnected, skip this poll cycle
-        // }
-        // auto now = std::chrono::steady_clock::now();
-        // bool time_to_check = (now - last_dead_check_) >
-        //                      std::chrono::milliseconds(1500); // check every 500ms
-
-        // if (time_to_check)
-        // {
-        //     last_dead_check_ = now;
-        //     auto *c = ctrl();
-
-        //     // Check 1: PID liveness — is the publisher process still alive?
-        //     bool pid_dead = (kill(cached_publisher_pid_, 0) != 0);
-
-        //     // Check 2: Generation change — publisher restarted with same inode?
-        //     bool gen_changed = (c->generation != cached_generation_);
-
-        //     if (pid_dead || gen_changed)
-        //     {
-        //         Print("Publisher dead or restarted — attempting reconnect");
-        //         if (!try_reconnect())
-        //             return Error::NOT_CONNECTED; // broker will retry next cycle
-        //         return Error::OK;                // reconnected, skip this poll cycle
-        //     }
-        // }
-
-        // ─────────────────────────────────────────────────────────────
-
-        
-        // auto *c = ctrl();
+         
         uint32_t slot_count = c->slot_count;
         uint32_t slotBytes = c->slot_bytes;
         uint8_t *base = data_base();
