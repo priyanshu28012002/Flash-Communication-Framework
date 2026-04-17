@@ -95,6 +95,7 @@ namespace commframe
 
         if (shm_fd_ < 0)
         {
+            shm_ptr_ = nullptr;
             if (!cfg_.is_creator && errno == ENOENT)
                 return Error::NOT_CONNECTED; // ← publisher not up yet, not a real error
             return Error::IO_ERROR;          // ← real error
@@ -118,6 +119,8 @@ namespace commframe
         if (shm_ptr_ == MAP_FAILED)
         {
             ::close(shm_fd_);
+            shm_fd_ = -1;
+            shm_ptr_ = nullptr;
             return Error::IO_ERROR;
         }
         Print("Opened Shared Memory" + std::to_string(*static_cast<int *>(shm_ptr_)) + " " + std::to_string(shm_fd_));
@@ -133,6 +136,7 @@ namespace commframe
             // in open(), is_creator branch:
             c->generation = static_cast<uint32_t>(getpid()) ^
                             static_cast<uint32_t>(time(nullptr)); // unique per restart
+            cached_generation_ = c->generation;
             c->status = true;
             std::memset(data_base(), 0, cfg_.shm_size - sizeof(MmapControlBlock));
 
@@ -147,9 +151,12 @@ namespace commframe
                 std::cerr << "Invalid magic - publisher not ready" << std::endl;
                 munmap(shm_ptr_, cfg_.shm_size);
                 ::close(shm_fd_);
+                shm_ptr_ = nullptr;
+                shm_fd_ = -1;
                 return Error::IO_ERROR;
             }
             cached_publisher_pid_ = c->publisher_pid;
+            cached_generation_ = c->generation;
             Print("Connected to publisher (PID: " + std::to_string(cached_publisher_pid_));
         }
 
@@ -175,6 +182,8 @@ namespace commframe
         if (cfg_.is_creator)
             shm_unlink(cfg_.shm_name.c_str());
 
+        shm_ptr_ = nullptr;
+        shm_fd_ = -1;
         open_ = false;
 
         return Error::OK;
@@ -186,8 +195,10 @@ namespace commframe
         Print("Reconnecting to " + cfg_.shm_name + " ...");
 
         // Teardown old mapping
-        munmap(shm_ptr_, cfg_.shm_size);
-        ::close(shm_fd_);
+        if (shm_ptr_ != nullptr)
+            munmap(shm_ptr_, cfg_.shm_size);
+        if (shm_fd_ >= 0)
+            ::close(shm_fd_);
         shm_ptr_ = nullptr;
         shm_fd_ = -1;
         open_ = false;
@@ -295,17 +306,15 @@ namespace commframe
 
     Error MmapTransport::poll(MessageCallback cb, int timeout_ms)
     {
-
-        // if (!open_) // ← guard first, before touching ctrl()
-        // {
-        //     if (!try_reconnect())
-        //         return Error::NOT_CONNECTED;
-        //     return Error::OK;
-        // }
-        // std::cout<<open_<<std::endl;
+        if (!open_ || shm_ptr_ == nullptr)
+        {
+            if (!try_reconnect())
+                return Error::NOT_CONNECTED; // broker will retry next cycle
+            return Error::OK;
+        }
 
         auto *c = ctrl();
-        if (c->status == false || !open_)
+        if (c == nullptr || c->status == false)
         {
             if (!try_reconnect())
                 return Error::NOT_CONNECTED; // broker will retry next cycle
