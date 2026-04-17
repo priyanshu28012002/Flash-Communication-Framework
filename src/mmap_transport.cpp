@@ -11,7 +11,7 @@
 #include <iostream>
 #include <signal.h>
 
-constexpr bool terminalPrint = true;
+constexpr bool terminalPrint = false;
 
 void Print(std::string msg)
 {

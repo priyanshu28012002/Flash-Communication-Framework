@@ -4,7 +4,7 @@
 #include <iostream>
 #include "mmap_transport.hpp"
 
-constexpr bool terminalPrint = true;
+constexpr bool terminalPrint = false;
 
 void PrintBroker(std::string msg)
 {

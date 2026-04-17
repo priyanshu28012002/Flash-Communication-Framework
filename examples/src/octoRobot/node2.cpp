@@ -51,6 +51,7 @@ commframe::MmapConfig setupInChannelz()
 {
     commframe::MmapConfig cfg;
     cfg.shm_name = "/z_channel";
+    cfg.slot_count = SLOT_COUNT_IN;
     cfg.msg_size = MESSAGE_SIZE;
     cfg.is_creator = false;
     cfg.append = false;
@@ -65,7 +66,7 @@ commframe::MmapConfig setupChannelxyz()
     commframe::MmapConfig cfg;
     cfg.shm_name = "/xyz_channel"; // pid2 sub connects to the same name
     cfg.slot_count = SLOT_COUNT_IN;
-    cfg.msg_size = 4;
+    cfg.msg_size = MESSAGE_SIZE_XYZ;
     cfg.is_creator = true;
     cfg.append = false;
     return cfg;
@@ -96,9 +97,10 @@ void on_y_data(const commframe::Message &msg)
     }
 
     Y data;
-        g_y = data.y;
 
     std::memcpy(&data, msg.payload.data(), sizeof(Y));
+            g_y = data.y;
+
     std::cout << "[SUB] seq=" << data.y << std::endl;
 }
 
@@ -111,9 +113,10 @@ void on_z_data(const commframe::Message &msg)
         return;
     }
     Z data;
-        g_z = data.z;
 
     std::memcpy(&data, msg.payload.data(), sizeof(Z));
+            g_z = data.z;
+
     std::cout << "[SUB] seq=" << data.z << std::endl;
 }
 
@@ -155,13 +158,14 @@ int main()
 
         XYZData data;
         data.x = g_x;
-        data.x = g_y;
+        data.y = g_y;
         data.z = g_z;
+
 
         node.publish(
             Topics::XYZ_DATA,
             &data,
-            MESSAGE_SIZE,
+            MESSAGE_SIZE_XYZ,
             0, // broadcast
             commframe::Priority::NORMAL,
             commframe::TransportKind::MMAP);

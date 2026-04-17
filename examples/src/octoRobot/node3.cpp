@@ -10,7 +10,7 @@
 #include <csignal>
 
 static constexpr uint32_t SLOT_COUNT  = 3;
-static constexpr size_t   MESSAGE_SIZE = sizeof(XYZData);
+static constexpr size_t MESSAGE_SIZE_XYZ = sizeof(XYZData);
 
 static std::atomic<bool> g_running{true};
 
@@ -19,7 +19,7 @@ commframe::MmapConfig setupInChannelxyz()
     commframe::MmapConfig cfg;
     cfg.shm_name = "/xyz_channel";
     cfg.slot_count = SLOT_COUNT;
-    cfg.msg_size = MESSAGE_SIZE;
+    cfg.msg_size = MESSAGE_SIZE_XYZ;
     cfg.is_creator = false;
     cfg.append = false;
     cfg.reconnect_retry_ms = 1000;
@@ -27,9 +27,9 @@ commframe::MmapConfig setupInChannelxyz()
 }
 // ── Callback: fired for every XYZABData message from pid2 ────────────────────
 void on_xyz_data(const commframe::Message& msg) {
-    if (msg.payload.size() != 4) {
+    if (msg.payload.size() != MESSAGE_SIZE_XYZ) {
         std::cerr << "[PID3] Size mismatch! got=" << msg.payload.size()
-                  << " expected=" << sizeof(XYZData) << "\n";
+                  << " expected=" << MESSAGE_SIZE_XYZ << "\n";
         return;
     }
 

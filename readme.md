@@ -1,7 +1,7 @@
 ## Objective
-1 Reconnect the chanal on restarting the publisher
-2 clt tool to moniter the data flow in the chnals
-
+clt tool to moniter the data flow in the chnals
+logger
+procpuse singla ctrl + c to brocker
 
 
 poll thread (background)
