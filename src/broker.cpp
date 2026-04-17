@@ -4,7 +4,7 @@
 #include <iostream>
 #include "mmap_transport.hpp"
 
-constexpr bool terminalPrint = false;
+constexpr bool terminalPrint = true;
 
 void PrintBroker(std::string msg)
 {
@@ -77,7 +77,9 @@ namespace commframe
             std::lock_guard<std::mutex> lk(trans_mtx_);
             for (auto &t : transports_)
             {
+                t->subRunning_ = true;
                 Error e = t->open();
+
                 if (e != Error::OK)
                 {
                     if (!t->is_creator())
@@ -163,7 +165,7 @@ namespace commframe
 
         PrintBroker("Poll_loop_for");
 
-        while (running_)
+        while (running_ && t->subRunning_)
         {
 
             // Guard against a transport that failed to open or was closed
@@ -260,11 +262,20 @@ namespace commframe
 
     Error Broker::stop()
     {
+
         if (!running_)
             return Error::OK;
 
-        // Signal all poll threads to exit their loops
+        std::vector<std::shared_ptr<ITransport>> snap;
+        {
+            std::lock_guard<std::mutex> lk(trans_mtx_);
+            snap = transports_;
+        }
+
+        // Signal all poll threads and reconnect loops to exit.
         running_ = false;
+        for (auto &t : snap)
+            t->subRunning_ = false;
 
         // Wait for every transport thread to finish cleanly.
         // Each thread's poll() has a 10 ms timeout so this returns quickly.
@@ -273,12 +284,10 @@ namespace commframe
                 th.join();
         poll_threads_.clear();
 
-        // Close all transports now that their threads are done
-        std::lock_guard<std::mutex> lk(trans_mtx_);
-        for (auto &t : transports_)
+        for (auto &t : snap)
             t->close();
-        std::cout << "Node Stoped" << std::endl;
 
+        PrintBroker("Node Stoped");
         return Error::OK;
     }
     void Broker::unsubscribe(uint32_t sub_id)

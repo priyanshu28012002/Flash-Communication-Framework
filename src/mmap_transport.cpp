@@ -11,7 +11,7 @@
 #include <iostream>
 #include <signal.h>
 
-constexpr bool terminalPrint = false;
+constexpr bool terminalPrint = true;
 
 void Print(std::string msg)
 {
@@ -149,12 +149,14 @@ namespace commframe
 
         open_ = true;
         publisher_dead_ = false;
+        subRunning_ =true;
         return Error::OK;
     }
 
     Error MmapTransport::close()
     {
         Print("Close");
+        subRunning_ = false;
         if (!open_)
             return Error::OK;
         if (cfg_.is_creator)
@@ -172,13 +174,16 @@ namespace commframe
         shm_ptr_ = nullptr;
         shm_fd_ = -1;
         open_ = false;
-
         return Error::OK;
     }
 
     // mmap_transport.cpp
     bool MmapTransport::try_reconnect()
     {
+        std::lock_guard<std::mutex> lk(reconnect_mtx_);
+        if (subRunning_ == false)
+            return false;
+
         Print("Reconnecting to " + cfg_.shm_name + " ...");
 
         // Teardown old mapping
@@ -193,9 +198,9 @@ namespace commframe
         // Retry loop using reconnect_retry_ms
         auto retry_interval = std::chrono::milliseconds(cfg_.reconnect_retry_ms);
         auto deadline = std::chrono::steady_clock::now() +
-                        std::chrono::seconds(30); // give up after 30s
+                        std::chrono::seconds(5);
 
-        while (std::chrono::steady_clock::now() < deadline)
+        while (subRunning_ && std::chrono::steady_clock::now() < deadline)
         {
             if (open() == Error::OK)
             {
@@ -205,10 +210,19 @@ namespace commframe
             }
             Print("Publisher not ready, retrying in " +
                   std::to_string(cfg_.reconnect_retry_ms) + "ms");
-            std::this_thread::sleep_for(retry_interval);
+
+            auto sleep_until = std::chrono::steady_clock::now() + retry_interval;
+            while (subRunning_ && std::chrono::steady_clock::now() < sleep_until)
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
 
-        Print("Reconnect failed after 30s");
+        if (!subRunning_)
+        {
+            Print("Reconnect stopped");
+            return false;
+        }
+
+        Print("Reconnect failed after timeout");
         publisher_dead_ = true;
         return false;
     }

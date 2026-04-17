@@ -40,6 +40,7 @@ namespace commframe
         virtual bool is_creator() = 0;
         virtual std::string channel() = 0;
         virtual bool is_active() = 0;
+        std::atomic<bool> subRunning_{true};
     };
 
 } // namespace commframe
