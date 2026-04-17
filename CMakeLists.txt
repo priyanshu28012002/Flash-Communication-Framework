@@ -57,25 +57,25 @@ if(COMMFRAME_BUILD_EXAMPLES)
     # add_executable(lidar examples/src/octoRobot/lidar.cpp)
     # add_executable(mcu examples/src/octoRobot/mcu.cpp)
 
-    add_executable(publisher_shared_type examples/src/ipc/publisher_shared_type.cpp)
-    add_executable(subscriber_shared_type examples/src/ipc/subscriber_shared_type.cpp)
+    # add_executable(publisher_shared_type examples/src/ipc/publisher_shared_type.cpp)
+    # add_executable(subscriber_shared_type examples/src/ipc/subscriber_shared_type.cpp)
 
     # # udp
     # add_executable(udp_receiver examples/src/udp/udp_receiver.cpp)
     # add_executable(udp_sender examples/src/udp/udp_sender.cpp)
     
     # #tcp
-    # add_executable(example_tcp_server examples/src/tcp/tcp_server.cpp)
-    # add_executable(example_tcp_client examples/src/tcp/tcp_client.cpp)
-    # add_executable(tcp_receiver examples/src/tcp/tcp_receiver.cpp)
-    # add_executable(tcp_sender examples/src/tcp/tcp_sender.cpp)
-    # add_executable(tcp_sender_ip examples/src/tcp/tcp_sender_ip.cpp)
-    # add_executable(tcp_receiver_ip examples/src/tcp/tcp_receiver_ip.cpp)
+    add_executable(example_tcp_server examples/src/tcp/tcp_server.cpp)
+    add_executable(example_tcp_client examples/src/tcp/tcp_client.cpp)
+    add_executable(tcp_receiver examples/src/tcp/tcp_receiver.cpp)
+    add_executable(tcp_sender examples/src/tcp/tcp_sender.cpp)
+    add_executable(tcp_sender_ip examples/src/tcp/tcp_sender_ip.cpp)
+    add_executable(tcp_receiver_ip examples/src/tcp/tcp_receiver_ip.cpp)
 
     #octoRobot
-    add_executable(node1 examples/src/octoRobot/node1.cpp)
-    add_executable(node2 examples/src/octoRobot/node2.cpp)
-    add_executable(node3 examples/src/octoRobot/node3.cpp)
+    # add_executable(node1 examples/src/octoRobot/node1.cpp)
+    # add_executable(node2 examples/src/octoRobot/node2.cpp)
+    # add_executable(node3 examples/src/octoRobot/node3.cpp)
 
   
  
@@ -84,25 +84,25 @@ if(COMMFRAME_BUILD_EXAMPLES)
     foreach(tgt
         # example_mmap_writer 
         # example_mmap_reader
-        # example_tcp_server
-        # example_tcp_client
+        example_tcp_server
+        example_tcp_client
         # example_udp_bcast
         # example_serial
         # lidar
         # mcu
         # publisher_main
         # subscriber_main
-        publisher_shared_type
-        subscriber_shared_type
+        # publisher_shared_type
+        # subscriber_shared_type
         # udp_receiver
         # udp_sender
-        # tcp_receiver
-        # tcp_sender
-        # tcp_sender_ip
-        # tcp_receiver_ip
-        node1
-        node2
-        node3
+        tcp_receiver
+        tcp_sender
+        tcp_sender_ip
+        tcp_receiver_ip
+        # node1
+        # node2
+        # node3
     )
         target_link_libraries(${tgt} PRIVATE commframe)
     endforeach()
