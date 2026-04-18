@@ -59,6 +59,9 @@ if(COMMFRAME_BUILD_EXAMPLES)
 
     add_executable(publisher_shared_type examples/src/ipc/publisher_shared_type.cpp)
     add_executable(subscriber_shared_type examples/src/ipc/subscriber_shared_type.cpp)
+      add_executable(benchmark_pub examples/src/ipc/benchmark_pub.cpp)
+    add_executable(benchmark_sub examples/src/ipc/benchmark_sub.cpp)
+
 
     # # udp
     # add_executable(udp_receiver examples/src/udp/udp_receiver.cpp)
@@ -103,6 +106,8 @@ if(COMMFRAME_BUILD_EXAMPLES)
         node1
         node2
         node3
+        benchmark_sub
+        benchmark_pub
     )
         target_link_libraries(${tgt} PRIVATE commframe)
     endforeach()
