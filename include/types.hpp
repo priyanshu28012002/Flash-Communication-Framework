@@ -41,6 +41,7 @@ enum class Error : int32_t {
     INVALID_ARG    = -4,
     PERMISSION     = -5,
     IO_ERROR       = -6,
+    INVALID_CONFIG = -7,
     UNKNOWN        = -99,
 };
 
@@ -53,6 +54,7 @@ inline const char* error_str(Error e) {
         case Error::INVALID_ARG:   return "Invalid argument";
         case Error::PERMISSION:    return "Permission denied";
         case Error::IO_ERROR:      return "I/O error";
+        case Error::INVALID_CONFIG:    return "config error";
         default:                   return "Unknown error";
     }
 }

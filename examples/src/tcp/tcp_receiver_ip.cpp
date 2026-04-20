@@ -1,24 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-//  tcp_receiver.cpp   (CLIENT)
-//
-//  Usage:
-//    ./tcp_receiver <source_ip> <target_ip>
-//
-//  Examples (same machine):
-//    ./tcp_receiver 127.0.0.1 127.0.0.1
-//
-//  Examples (different machines):
-//    ./tcp_receiver 192.168.1.20 192.168.1.10
-//    │                │           └── server machine IP (target)
-//    │                └── this machine IP (source)
-//    └── run on 192.168.1.20
-//
-//  Build:
-//    g++ -std=c++17 -Iinclude tcp_receiver.cpp \
-//        src/tcp_transport.cpp src/broker.cpp src/node.cpp \
-//        -lpthread -o tcp_receiver
-// ─────────────────────────────────────────────────────────────────
-
 #include "TcpChannel_ip.hpp"
 #include <iostream>
 #include <thread>
@@ -52,7 +31,6 @@ void on_sensor_data(const commframe::Message& msg)
               << "  latency=" << latency_us        << " us\n";
 }
 
-// ─────────────────────────────────────────────────────────────────
 int main(int argc, char* argv[])
 {
     std::signal(SIGINT, [](int){ g_running = false; });

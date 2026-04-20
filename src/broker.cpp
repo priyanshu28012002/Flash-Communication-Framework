@@ -127,7 +127,7 @@ namespace commframe
 
             PrintBroker("Looking for " + t->channel());
 
-            if (!t->is_creator() && !t->is_active())
+            if (!t->is_creator() ) //&& !t->is_active()
             {
                 poll_threads_.emplace_back(
                     &Broker::pollThreadEntry, // function pointer
@@ -135,6 +135,8 @@ namespace commframe
                     t                         // transport (shared_ptr copy)
                 );
             }
+            PrintBroker("Error to Create Thread For Subscriber"  + t->channel() );
+
         }
     }
 
@@ -170,7 +172,7 @@ namespace commframe
 
             // Guard against a transport that failed to open or was closed
             // externally — sleep briefly and retry rather than tight-spinning
-            if (t->is_active())
+            if (!t->is_active())
             {
                 PrintBroker("is_active");
 

@@ -1,19 +1,3 @@
-// ─────────────────────────────────────────────────────────────────
-//  tcp_sender.cpp   (SERVER)
-//
-//  Usage:
-//    ./tcp_sender <source_ip>
-//
-//  Examples:
-//    ./tcp_sender 192.168.1.10       ← bind to specific interface
-//    ./tcp_sender 0.0.0.0            ← bind to all interfaces
-//
-//  Build:
-//    g++ -std=c++17 -Iinclude tcp_sender.cpp \
-//        src/tcp_transport.cpp src/broker.cpp src/node.cpp \
-//        -lpthread -o tcp_sender
-// ─────────────────────────────────────────────────────────────────
-
 #include "TcpChannel_ip.hpp"
 #include <iostream>
 #include <cmath>

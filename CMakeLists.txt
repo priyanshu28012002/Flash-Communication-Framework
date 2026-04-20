@@ -61,8 +61,8 @@ if(COMMFRAME_BUILD_EXAMPLES)
     # add_executable(subscriber_shared_type examples/src/ipc/subscriber_shared_type.cpp)
 
     # # udp
-    # add_executable(udp_receiver examples/src/udp/udp_receiver.cpp)
-    # add_executable(udp_sender examples/src/udp/udp_sender.cpp)
+    add_executable(udp_receiver examples/src/udp/udp_receiver.cpp)
+    add_executable(udp_sender examples/src/udp/udp_sender.cpp)
     
     # #tcp
     add_executable(example_tcp_server examples/src/tcp/tcp_server.cpp)
@@ -94,8 +94,8 @@ if(COMMFRAME_BUILD_EXAMPLES)
         # subscriber_main
         # publisher_shared_type
         # subscriber_shared_type
-        # udp_receiver
-        # udp_sender
+        udp_receiver
+        udp_sender
         tcp_receiver
         tcp_sender
         tcp_sender_ip

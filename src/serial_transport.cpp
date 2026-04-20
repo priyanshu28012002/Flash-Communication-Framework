@@ -10,15 +10,6 @@
 
 namespace commframe {
 
-// ─────────────────────────────────────────────
-//  Serial framing on the wire:
-//
-//   [4 bytes: MAGIC 0xCFBA5E00]
-//   [4 bytes: payload length (LE)]
-//   [N bytes: serialised Message (header+payload)]
-//
-// ─────────────────────────────────────────────
-
 static constexpr uint32_t SERIAL_MAGIC = 0xCFBA5E00u;
 static constexpr size_t   FRAME_OVERHEAD = 8; // magic(4) + len(4)
 
@@ -27,7 +18,6 @@ SerialTransport::SerialTransport(SerialConfig cfg)
 
 SerialTransport::~SerialTransport() { close(); }
 
-// ─────────────────────────────────────────────
 Error SerialTransport::open() {
     if (open_) return Error::OK;
 

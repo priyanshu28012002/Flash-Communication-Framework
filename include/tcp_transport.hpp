@@ -25,15 +25,6 @@ namespace commframe
         ConnectOptions opts;
     };
 
-    // ─────────────────────────────────────────────
-    //  TcpTransport
-    //
-    //  Server mode: accepts multiple clients, delivers
-    //               received messages to poll() callback.
-    //               send() broadcasts to all clients.
-    //
-    //  Client mode: connects to one server.
-    // ─────────────────────────────────────────────
     class TcpTransport : public ITransport
     {
     public:
