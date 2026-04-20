@@ -268,3 +268,32 @@ So in simple terms: **`data_base()` returns a pointer to where your actual messa
 [SUB] seq=18 temp=27.4402°C press=1014.09 hPa latency=726547us
 
 [SUB] seq=19 temp=27.5244°C press=1014.08 hPa latency=144us
+
+
+
+
+# Conflit 
+void Broker::poll_loop_for(std::shared_ptr<ITransport> t)
+    {
+
+        PrintBroker("Poll_loop_for");
+
+        while (running_ && t->subRunning_)
+        {
+
+            // Guard against a transport that failed to open or was closed
+            // externally — sleep briefly and retry rather than tight-spinning
+            if (!t->is_active()) // need to true for ipc and fasle for the udp
+            {
+                PrintBroker("is_active");
+
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                continue;
+            }
+            // Block here (up to 10 ms) waiting for data on THIS transport only.
+            // When a message arrives the lambda fires dispatch() which routes
+            // it to the correct topic subscribers.
+            t->poll([this](const Message &m)
+                    { dispatch(m); }, /*timeout_ms=*/10);
+        }
+    }
